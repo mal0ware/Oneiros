@@ -2,11 +2,6 @@
 
 [![CI](https://github.com/mal0ware/Oneiros/actions/workflows/ci.yml/badge.svg)](https://github.com/mal0ware/Oneiros/actions/workflows/ci.yml)
 
-**Status:** complete research artifact with verified results. v0.2 adds
-image-based perception, backed by the four pixel gates below; v0.1 had listed it
-as the next step. The V-JEPA 2 scale-up is still future work because it needs a
-GPU and pretrained weights.
-
 **A JEPA-style latent world model that an agent calls over MCP to plan.**
 
 Oneiros is a small, CPU-only research artifact that combines agentic systems
@@ -17,6 +12,11 @@ usually hand-written functions that an LLM calls. Here the tool is the learned
 predictive world model: the agent encodes observations into latents, rolls the
 latent dynamics forward, and runs model-predictive control entirely in latent
 space.
+
+**Status:** complete research artifact with verified results. v0.2 adds
+image-based perception, backed by the four pixel gates below; v0.1 had listed it
+as the next step. The V-JEPA 2 scale-up is still future work because it needs a
+GPU and pretrained weights.
 
 ## Why predict in latent space
 
@@ -85,7 +85,7 @@ with `python -m oneiros.train` and reproduce the diagnostics with
 |---|---|---|
 | (a) Predictor beats no-op baseline | next-latent MSE vs identity baseline | 0.0185 vs 0.1076 (ratio 0.17, ~5.8x better) |
 | (b) Latent not collapsed | per-dim latent std (mean / min) | 1.04 / 1.00 (threshold 0.1) |
-| (c) MPC beats random | goal-reaching success over 20 seeds | MPC 95% vs random 15-20% |
+| (c) MPC beats random | goal-reaching success over 20 seeds | MPC 95% vs random 20% |
 
 Training takes about 21 seconds for 4000 steps. The checkpoint
 (`oneiros/checkpoint.pt`, ~240 KB) is committed so the demo, MCP server, and
@@ -116,14 +116,14 @@ enforced as tests in `tests/test_gates_image.py`:
 
 | Pixel gate | Metric | Result |
 |---|---|---|
-| (d) Image predictor beats no-op | heldout next-latent MSE ratio vs identity | 0.11 (vector model: 0.17) |
-| (e) Latent not collapsed, incl. temporally | per-dim std / one-step delta MSE | 1.10 / 1.08 (pre-fix delta was 0.012) |
-| (f) Pixel MPC beats random | goal-reach rate + median steps over 20 seeds | 20/20, median 9.5 steps vs 27.5 random |
-| (g) Imagination useful at horizon | compounded H-step rollout MSE ratio | 0.45 at H=4, 0.86 at H=12 |
+| (d) Image predictor beats no-op | heldout next-latent MSE ratio vs identity | 0.12 (vector model: 0.17) |
+| (e) Latent not collapsed, incl. temporally | per-dim std / one-step delta MSE | 1.14 / 1.04 (pre-fix delta was 0.012) |
+| (f) Pixel MPC beats random | goal-reach rate + median steps over 20 seeds | 20/20, median 9 steps vs 27.5 random |
+| (g) Imagination useful at horizon | compounded H-step rollout MSE ratio | 0.45 at H=4, 0.94 at H=12 |
 
 One negative result is measured but deliberately left out of the gates: a
 privileged linear-dynamics MPC that reads the true 4D state still reaches the
-goal about twice as fast as the pixel planner (median ~5 vs ~9.5 steps).
+goal about twice as fast as the pixel planner (median ~5 vs ~9 steps).
 Planning from pixels has not caught up with planning from privileged state, and
 gate (g) shows open-loop imagination degrading by horizon 12, which is why the
 planner replans every step. The baselines are in `oneiros/baselines.py`; to
@@ -174,7 +174,7 @@ pip install -e ".[dev]"
 # Train the JEPA world model (writes oneiros/checkpoint.pt). ~21s on CPU.
 python -m oneiros.train --obs-mode vector --steps 4000
 
-# Train the image world model on the swift environment (~3 min on CPU).
+# Train the image world model on the swift environment (about 33 min on CPU).
 # This is the exact recipe of the committed checkpoint: two-frame stacking,
 # the delta-variance penalty, and an explicit --checkpoint so the vector
 # model's default path is not clobbered.
