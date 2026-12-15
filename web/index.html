@@ -1,0 +1,169 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Oneiros: a world model that plans in your browser</title>
+<style>
+  :root { color-scheme: dark; --bg:#0f1115; --panel:#171a21; --line:#2a2f3a; --text:#e6e8ee; --dim:#98a0b3; --accent:#5eead4; --warn:#f59e0b; }
+  * { box-sizing: border-box; }
+  body { margin:0; background:var(--bg); color:var(--text); font:16px/1.5 system-ui,-apple-system,Segoe UI,sans-serif; }
+  main { max-width: 920px; margin: 0 auto; padding: 24px 16px 48px; }
+  h1 { font-size: 1.4rem; margin: 0 0 4px; }
+  p.lead { color: var(--dim); margin: 0 0 20px; }
+  .grid { display:grid; grid-template-columns: 1fr 1fr; gap: 16px; }
+  @media (max-width: 640px) { .grid { grid-template-columns: 1fr; } }
+  .card { background:var(--panel); border:1px solid var(--line); border-radius:10px; padding:12px; }
+  .card h2 { font-size: 1rem; margin: 0 0 8px; display:flex; justify-content:space-between; align-items:baseline; }
+  .card h2 small { color:var(--dim); font-weight:400; }
+  canvas { width:100%; aspect-ratio:1; background:#0b0d11; border-radius:6px; display:block; }
+  .bar { display:flex; flex-wrap:wrap; gap:8px; margin: 16px 0; align-items:center; }
+  button { background:var(--panel); color:var(--text); border:1px solid var(--line); border-radius:8px; padding:8px 14px; font:inherit; cursor:pointer; }
+  button:hover:not(:disabled) { border-color:var(--accent); }
+  button:disabled { opacity:.5; cursor:default; }
+  button.primary { border-color:var(--accent); color:var(--accent); }
+  .score { display:grid; grid-template-columns: repeat(4, 1fr); gap:8px; margin-top:6px; text-align:center; }
+  .score div { background:var(--panel); border:1px solid var(--line); border-radius:8px; padding:8px; }
+  .score b { display:block; font-size:1.3rem; }
+  .score span { color:var(--dim); font-size:.8rem; }
+  #status { color:var(--dim); min-height:1.5em; }
+  details { margin-top: 24px; color:var(--dim); }
+  details summary { cursor:pointer; color:var(--text); }
+  code { background:#0b0d11; padding:1px 5px; border-radius:4px; }
+  a { color: var(--accent); }
+</style>
+</head>
+<body>
+<main>
+  <h1>Oneiros</h1>
+  <p class="lead">A small world model learned how a dot moves. On the left it plans by imagining futures in its own latent space. On the right, random pushes. Same start, same goal. The model runs in this page; there is no server.</p>
+
+  <div class="grid">
+    <div class="card"><h2>Learned planner <small id="lSteps">ready</small></h2><canvas id="cL" width="480" height="480"></canvas></div>
+    <div class="card"><h2>Random actions <small id="rSteps">ready</small></h2><canvas id="cR" width="480" height="480"></canvas></div>
+  </div>
+
+  <div class="bar">
+    <button id="run" class="primary" disabled>Run this episode</button>
+    <button id="next" disabled>New start and goal</button>
+    <button id="batch" disabled>Run 20 episodes</button>
+    <button id="stop" disabled>Stop</button>
+  </div>
+  <div id="status">Loading the model...</div>
+
+  <div class="score">
+    <div><b id="sEp">0</b><span>episodes</span></div>
+    <div><b id="sL">0</b><span>learned planner reached</span></div>
+    <div><b id="sR">0</b><span>random reached</span></div>
+    <div><b id="sMed">-</b><span>median steps, planner</span></div>
+  </div>
+
+  <details>
+    <summary>What am I looking at?</summary>
+    <p>The world is a dot with velocity in a walled box. The model (a JEPA) encodes the dot's state and the goal into 16 numbers, and a predictor learns how those numbers change when the dot is pushed. There is no picture-making part. To act, the planner tries 256 random sequences of 12 pushes in imagination, keeps the ten percent that end nearest the goal, refits and repeats three times, then makes the first push of the best sequence and plans again. It never sees the box's physics. A step counts as reaching the goal when the dot is within 0.12 of it. Each episode has 60 steps.</p>
+    <p><b>Limits.</b> This is a toy: a point mass, a model of about 240 KB, and the true position as input (not pixels). The repository's test run reports 95% for the planner against 20% for random over 20 seeds in Python. This page uses its own random numbers, so its episodes differ and the counts will not match exactly. The JavaScript port is checked against the Python model by <code>node web/test_oneiros.mjs</code>.</p>
+    <p>Source, tests and results: <a href="https://github.com/mal0ware/Oneiros">github.com/mal0ware/Oneiros</a>.</p>
+  </details>
+</main>
+
+<script type="module">
+import { PointMass, WorldModel, plan, rng, REACH_TOL } from "./oneiros.js";
+
+const MAX = 60;
+const $ = (id) => document.getElementById(id);
+const cL = $("cL"), cR = $("cR");
+let model, ep = null, running = false, stopFlag = false;
+const tally = { ep: 0, l: 0, r: 0, steps: [] };
+
+function newEpisode(seed) {
+  const random = rng(seed), env = new PointMass(), envR = new PointMass();
+  env.reset(random);
+  envR.reset(null, env.state, env.goal);
+  ep = { seed, random, rr: rng(seed * 1000 + 7), env, envR, g: env.goalObs(),
+         trailL: [env.state.slice(0, 2)], trailR: [env.state.slice(0, 2)],
+         doneL: null, doneR: null, t: 0 };
+  draw(); $("lSteps").textContent = "ready"; $("rSteps").textContent = "ready";
+}
+
+function drawOne(cv, env, trail, done) {
+  const ctx = cv.getContext("2d"), W = cv.width;
+  const X = (v) => v * W, Y = (v) => (1 - v) * W;
+  ctx.clearRect(0, 0, W, W);
+  ctx.strokeStyle = "#2a2f3a"; ctx.lineWidth = 2; ctx.strokeRect(1, 1, W - 2, W - 2);
+  ctx.beginPath(); ctx.arc(X(env.goal[0]), Y(env.goal[1]), REACH_TOL * W, 0, 7);
+  ctx.strokeStyle = "rgba(94,234,212,.35)"; ctx.setLineDash([6, 6]); ctx.stroke(); ctx.setLineDash([]);
+  star(ctx, X(env.goal[0]), Y(env.goal[1]), 11, "#5eead4");
+  ctx.beginPath(); trail.forEach((p, i) => (i ? ctx.lineTo(X(p[0]), Y(p[1])) : ctx.moveTo(X(p[0]), Y(p[1]))));
+  ctx.strokeStyle = done ? "#5eead4" : "#7c8aa5"; ctx.lineWidth = 2; ctx.stroke();
+  const p = env.state;
+  ctx.beginPath(); ctx.arc(X(p[0]), Y(p[1]), 10, 0, 7); ctx.fillStyle = done ? "#5eead4" : "#e6e8ee"; ctx.fill();
+}
+function star(ctx, x, y, r, color) {
+  ctx.beginPath();
+  for (let i = 0; i < 10; i++) { const a = -Math.PI / 2 + (i * Math.PI) / 5, rr = i % 2 ? r * 0.45 : r; ctx.lineTo(x + rr * Math.cos(a), y + rr * Math.sin(a)); }
+  ctx.closePath(); ctx.fillStyle = color; ctx.fill();
+}
+function draw() { drawOne(cL, ep.env, ep.trailL, ep.doneL); drawOne(cR, ep.envR, ep.trailR, ep.doneR); }
+
+function stepOnce() {
+  ep.t++;
+  if (ep.doneL === null) {
+    const a = plan(model, ep.env.obs(), ep.g, ep.random);
+    const r = ep.env.step(a); ep.trailL.push(ep.env.state.slice(0, 2));
+    if (r.dist <= REACH_TOL) { ep.doneL = ep.t; $("lSteps").textContent = `reached in ${ep.t} steps`; }
+    else $("lSteps").textContent = `step ${ep.t}`;
+  }
+  if (ep.doneR === null) {
+    const a = [ep.rr.uniform() * 2 - 1, ep.rr.uniform() * 2 - 1];
+    const r = ep.envR.step(a); ep.trailR.push(ep.envR.state.slice(0, 2));
+    if (r.dist <= REACH_TOL) { ep.doneR = ep.t; $("rSteps").textContent = `reached in ${ep.t} steps`; }
+    else $("rSteps").textContent = `step ${ep.t}`;
+  }
+  if (ep.t >= MAX) {
+    if (ep.doneL === null) { ep.doneL = false; $("lSteps").textContent = `not reached in ${MAX}`; }
+    if (ep.doneR === null) { ep.doneR = false; $("rSteps").textContent = `not reached in ${MAX}`; }
+  }
+  draw();
+  return ep.doneL !== null && ep.doneR !== null;
+}
+const tick = () => new Promise((r) => setTimeout(r, 30));
+
+function record() {
+  tally.ep++;
+  if (ep.doneL) { tally.l++; tally.steps.push(ep.doneL); }
+  if (ep.doneR) tally.r++;
+  $("sEp").textContent = tally.ep; $("sL").textContent = tally.l; $("sR").textContent = tally.r;
+  const s = [...tally.steps].sort((a, b) => a - b);
+  $("sMed").textContent = s.length ? s[Math.floor(s.length / 2)] : "-";
+}
+function lock(on) { running = on; $("run").disabled = $("next").disabled = $("batch").disabled = on; $("stop").disabled = !on; }
+
+async function runEpisode() {
+  while (!stopFlag) { if (stepOnce()) { record(); return true; } await tick(); }
+  return false;
+}
+$("run").onclick = async () => {
+  lock(true); stopFlag = false; $("status").textContent = "Planning...";
+  if (ep.t >= MAX || (ep.doneL !== null && ep.doneR !== null)) newEpisode(Math.floor(Math.random() * 1e9));
+  await runEpisode(); lock(false); $("status").textContent = "Done. Start a new episode or run 20.";
+};
+$("next").onclick = () => { newEpisode(Math.floor(Math.random() * 1e9)); $("status").textContent = "New start and goal."; };
+$("batch").onclick = async () => {
+  lock(true); stopFlag = false;
+  for (let i = 0; i < 20 && !stopFlag; i++) {
+    newEpisode(Math.floor(Math.random() * 1e9));
+    $("status").textContent = `Episode ${i + 1} of 20 (about 0.2 s of planning per step)...`;
+    if (!(await runEpisode())) break;
+  }
+  lock(false); $("status").textContent = stopFlag ? "Stopped." : "Finished 20 episodes.";
+};
+$("stop").onclick = () => { stopFlag = true; };
+
+fetch("model.json").then((r) => r.json()).then((j) => {
+  model = new WorldModel(j); newEpisode(1);
+  $("run").disabled = $("next").disabled = $("batch").disabled = false;
+  $("status").textContent = "Model loaded (about 400 KB). Press Run.";
+}).catch((e) => { $("status").textContent = "Could not load model.json. Serve this folder over http, for example: python -m http.server 8800"; console.error(e); });
+</script>
+</body>
+</html>
