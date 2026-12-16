@@ -119,6 +119,22 @@ def main() -> None:
             states.append(s.tolist() + [info["dist"]])
         walls.append({"obstacles": [list(b) for b in wall], "state0": state0, "goal": goal,
                       "actions": actions.tolist(), "states": states})
+    # two hard cases with fixed inputs: a step deeper than a thin wall, and a
+    # reflection off the floor of an L into its upright (an inside corner)
+    hard = [
+        (((0.6, 0.2, 0.605, 0.8),), [0.52, 0.5, 2.0, 0.3], [[1.0, 0.0]] * 3),
+        (((0.5, 0.2, 0.56, 0.7), (0.3, 0.2, 0.56, 0.26)), [0.34, 0.304, 1.621, -1.993],
+         [[-0.36, 0.51]] + [[0.0, 0.0]] * 2),
+    ]
+    for obs, state0, actions in hard:
+        e = PointMass(config=PointMassConfig(obstacles=obs, friction=0.0), seed=0)
+        e.reset(state=np.array(state0), goal=np.array([0.9, 0.9]))
+        states = []
+        for act in actions:
+            s, _, _, info = e.step(np.array(act))
+            states.append(s.tolist() + [info["dist"]])
+        walls.append({"obstacles": [list(b) for b in obs], "friction": 0.0, "state0": state0,
+                      "goal": [0.9, 0.9], "actions": actions, "states": states})
     fx["env_walls"] = walls
 
     with open(f"{OUT}/fixtures.json", "w") as f:

@@ -39,18 +39,57 @@ for (const t of fx.env) {
 check("environment matches numpy", e3 < 1e-9, `max abs error ${e3.toExponential(2)}`);
 
 // 3b. environment with the middle wall, 4 trajectories of 60 steps pushed into it
-let e3b = 0, hits = 0;
+// plus two hard cases: a step deeper than a thin wall, and a reflection off the
+// floor of an L into its upright. Every state must end outside every obstacle.
+let e3b = 0, hits = 0, inside = 0;
 for (const t of fx.env_walls) {
-  const env = new PointMass(withObstacles(t.obstacles)), open = new PointMass();
+  const cfg = { ...withObstacles(t.obstacles), ...(t.friction !== undefined ? { friction: t.friction } : {}) };
+  const env = new PointMass(cfg), open = new PointMass({ ...cfg, obstacles: [] });
   env.reset(null, t.state0, t.goal);
   t.actions.forEach((a, i) => {
     open.reset(null, env.state, env.goal);
     const r = env.step(a);
     if (maxAbs(open.step(a).state, r.state) > 0) hits++; // the wall changed this step
+    if (env.blocked(r.state[0], r.state[1])) inside++;
     e3b = Math.max(e3b, maxAbs([...r.state, r.dist], t.states[i]));
   });
 }
-check("environment with wall matches numpy", e3b < 1e-9 && hits > 0, `max abs error ${e3b.toExponential(2)}, ${hits} steps that hit the wall`);
+check("environment with walls matches numpy and never ends inside a wall", e3b < 1e-9 && hits > 0 && inside === 0 && fx.env_walls.length === 6,
+  `max abs error ${e3b.toExponential(2)}, ${hits} steps that hit a wall, ${inside} inside`);
+
+// the same two hard cases checked directly in JS, plus random layouts
+{
+  let bad = 0;
+  const deep = new PointMass({ ...withObstacles([[0.6, 0.2, 0.605, 0.8]]), friction: 0 });
+  for (const vx of [1, 1.5, 2]) {
+    deep.reset(null, [0.52, 0.5, vx, 0.3], [0.9, 0.5]);
+    const s = deep.step([1, 0]).state;
+    if (deep.blocked(s[0], s[1]) || s[0] > 0.6 - deep.c.radius) bad++;
+  }
+  const corner = new PointMass({ ...withObstacles([[0.5, 0.2, 0.56, 0.7], [0.3, 0.2, 0.56, 0.26]]), friction: 0 });
+  corner.reset(null, [0.34, 0.304, 1.621, -1.993], [0.9, 0.9]);
+  const sc = corner.step([-0.36, 0.51]).state;
+  if (corner.blocked(sc[0], sc[1])) bad++;
+  const r = rng(99);
+  let tried = 0;
+  for (let k = 0; k < 300; k++) {
+    const obs = [];
+    for (let m = 0; m < 1 + Math.floor(r.uniform() * 2); m++) {
+      const x0 = r.uniform() * 0.9, y0 = r.uniform() * 0.9;
+      obs.push([x0, y0, Math.min(1, x0 + 0.005 + r.uniform() * 0.3), Math.min(1, y0 + 0.005 + r.uniform() * 0.3)]);
+    }
+    const env = new PointMass({ ...withObstacles(obs), friction: 0 });
+    for (let i = 0; i < 100; i++) {
+      const st = [0.04 + r.uniform() * 0.92, 0.04 + r.uniform() * 0.92, r.uniform() * 4 - 2, r.uniform() * 4 - 2];
+      if (env.blocked(st[0], st[1])) continue;
+      env.reset(null, st, [0.5, 0.5]);
+      const s = env.step([r.uniform() * 2 - 1, r.uniform() * 2 - 1]).state;
+      tried++;
+      if (env.blocked(s[0], s[1])) bad++;
+    }
+  }
+  check("deep steps, inside corners and random layouts end outside every wall", bad === 0, `${tried} random steps, ${bad} inside`);
+}
 
 // 4. planner cost for the same 16 action sequences
 const s = fx.score;

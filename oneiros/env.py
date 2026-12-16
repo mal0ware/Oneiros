@@ -153,6 +153,10 @@ class PointMass:
         y, vy = self._bounce(y, vy, lo, hi, c.restitution)
         for box in c.obstacles:
             x, y, vx, vy = self._hit_box(px, py, x, y, vx, vy, box)
+        # A reflection off one obstacle can land in another (an inside corner).
+        # Then the step is cancelled: the agent stays where it was and stops.
+        if c.obstacles and self.blocked(x, y) and not self.blocked(px, py):
+            x, y, vx, vy = px, py, 0.0, 0.0
 
         self.state = np.array([x, y, vx, vy], dtype=np.float64)
 
@@ -176,7 +180,8 @@ class PointMass:
         The obstacle is grown by the agent radius and the segment is tested with
         the slab method, so a fast step cannot pass through a thin wall. On a hit
         the position is reflected about the face it entered and that velocity
-        component flips with restitution. Mirrored in web/oneiros.js (hitBox).
+        component flips with restitution. The result is never inside this box.
+        Mirrored in web/oneiros.js (hitBox).
         """
         c = self.config
         r = c.radius
@@ -205,7 +210,15 @@ class PointMass:
             f = y0 if dy > 0 else y1
             y, vy = 2 * f - y, -vy * c.restitution
         lo, hi = c.radius, c.box_size - c.radius
-        return float(np.clip(x, lo, hi)), float(np.clip(y, lo, hi)), vx, vy
+        x, y = float(np.clip(x, lo, hi)), float(np.clip(y, lo, hi))
+        # The reflected point is outside this box unless the outer walls pushed
+        # it back in; then stop on the face it entered, which is outside.
+        if x0 < x < x1 and y0 < y < y1:
+            if axis == 0:
+                x = f
+            else:
+                y = f
+        return x, y, vx, vy
 
     @staticmethod
     def _bounce(

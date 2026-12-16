@@ -75,6 +75,9 @@ export class PointMass {
     [x, vx] = bounce(x, vx, lo, hi, c.restitution);
     [y, vy] = bounce(y, vy, lo, hi, c.restitution);
     for (const ob of c.obstacles || []) [x, y, vx, vy] = hitBox(px, py, x, y, vx, vy, ob, c);
+    // A reflection off one obstacle can land in another (an inside corner).
+    // Then the step is cancelled: the agent stays where it was and stops.
+    if ((c.obstacles || []).length && this.blocked(x, y) && !this.blocked(px, py)) [x, y, vx, vy] = [px, py, 0, 0];
     this.state = [x, y, vx, vy];
     const dist = Math.hypot(x - this.goal[0], y - this.goal[1]);
     return { state: this.state.slice(), dist, done: dist <= c.radius };
@@ -86,7 +89,8 @@ export class PointMass {
 // previous to the new position is tested against the obstacle grown by the agent
 // radius (slab method, so a fast step cannot pass through a thin wall). On a hit
 // the position is reflected about the face it entered and that velocity component
-// flips with restitution, like the outer walls.
+// flips with restitution, like the outer walls. The result is never inside the
+// box; if a reflection lands in another obstacle, step() cancels the move.
 function hitBox(px, py, x, y, vx, vy, [x0, y0, x1, y1], c) {
   const r = c.radius, bx0 = x0 - r, by0 = y0 - r, bx1 = x1 + r, by1 = y1 + r;
   const dx = x - px, dy = y - py;
@@ -100,10 +104,15 @@ function hitBox(px, py, x, y, vx, vy, [x0, y0, x1, y1], c) {
     return tIn < tOut;
   };
   if (!slab(px, dx, bx0, bx1, 0) || !slab(py, dy, by0, by1, 1) || axis < 0) return [x, y, vx, vy];
-  if (axis === 0) { const f = dx > 0 ? bx0 : bx1; x = 2 * f - x; vx = -vx * c.restitution; }
-  else { const f = dy > 0 ? by0 : by1; y = 2 * f - y; vy = -vy * c.restitution; }
+  const f = axis === 0 ? (dx > 0 ? bx0 : bx1) : (dy > 0 ? by0 : by1);
+  if (axis === 0) { x = 2 * f - x; vx = -vx * c.restitution; }
+  else { y = 2 * f - y; vy = -vy * c.restitution; }
   const lo = c.radius, hi = c.box - c.radius;
-  return [Math.min(Math.max(x, lo), hi), Math.min(Math.max(y, lo), hi), vx, vy];
+  x = Math.min(Math.max(x, lo), hi); y = Math.min(Math.max(y, lo), hi);
+  // The reflected point is outside this box unless the outer walls pushed it
+  // back in; then stop on the face it entered, which is outside.
+  if (x > bx0 && x < bx1 && y > by0 && y < by1) { if (axis === 0) x = f; else y = f; }
+  return [x, y, vx, vy];
 }
 
 function bounce(p, v, lo, hi, e) {

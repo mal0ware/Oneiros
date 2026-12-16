@@ -93,6 +93,49 @@ def test_fast_step_cannot_tunnel_through_wall():
     s, _, _, _ = env.step(np.array([1.0, 0.0]))
     assert s[0] < 0.5 - cfg.radius
     assert s[2] < 0  # bounced back
+    assert not env.blocked(s[0], s[1])
+
+
+def test_step_deeper_than_wall_ends_outside():
+    # The step would carry the agent past the far face of a wall much thinner
+    # than one step; it must end outside the wall grown by the radius.
+    cfg = PointMassConfig(obstacles=((0.6, 0.2, 0.605, 0.8),), friction=0.0)
+    env = PointMass(config=cfg, seed=0)
+    for vx in (1.0, 1.5, 2.0):
+        env.reset(state=np.array([0.52, 0.5, vx, 0.3]), goal=np.array([0.9, 0.5]))
+        s, _, _, _ = env.step(np.array([1.0, 0.0]))
+        assert not env.blocked(s[0], s[1])
+        assert s[0] <= 0.6 - cfg.radius
+
+
+L_CORNER = ((0.5, 0.2, 0.56, 0.7), (0.3, 0.2, 0.56, 0.26))
+
+
+def test_reflection_into_inside_corner_ends_outside():
+    # Reflecting off the floor of an L sends the agent into the upright; before
+    # the fix this ended at (0.498, 0.491), inside the upright.
+    env = PointMass(config=PointMassConfig(obstacles=L_CORNER, friction=0.0), seed=0)
+    env.reset(state=np.array([0.34, 0.304, 1.621, -1.993]), goal=np.array([0.9, 0.9]))
+    s, _, _, _ = env.step(np.array([-0.36, 0.51]))
+    assert not env.blocked(s[0], s[1])
+
+
+def test_random_layouts_never_end_inside_an_obstacle():
+    rng = np.random.default_rng(1)
+    for _ in range(300):
+        obs = []
+        for _ in range(int(rng.integers(1, 3))):
+            x0, y0 = rng.uniform(0, 0.9, 2)
+            w, h = rng.uniform(0.005, 0.3, 2)
+            obs.append((x0, y0, min(1.0, x0 + w), min(1.0, y0 + h)))
+        env = PointMass(config=PointMassConfig(obstacles=tuple(obs), friction=0.0))
+        for _ in range(100):
+            s = np.r_[rng.uniform(0.04, 0.96, 2), rng.uniform(-2, 2, 2)]
+            if env.blocked(s[0], s[1]):
+                continue
+            env.reset(state=s, goal=np.array([0.5, 0.5]))
+            out, _, _, _ = env.step(rng.uniform(-1, 1, 2))
+            assert not env.blocked(out[0], out[1])
 
 
 def test_reset_avoids_obstacles():
