@@ -5,19 +5,26 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Oneiros: a world model that plans in your browser</title>
 <style>
-  :root { color-scheme: dark; --bg:#0f1115; --panel:#171a21; --line:#2a2f3a; --text:#e6e8ee; --dim:#98a0b3; --accent:#5eead4; --warn:#f59e0b; }
+  :root { color-scheme: dark; --bg:#0f1115; --panel:#171a21; --line:#2a2f3a; --text:#e6e8ee; --dim:#98a0b3; --accent:#5eead4; --warn:#f59e0b; --imag:#c4b5fd; }
   * { box-sizing: border-box; }
   body { margin:0; background:var(--bg); color:var(--text); font:16px/1.5 system-ui,-apple-system,Segoe UI,sans-serif; }
-  main { max-width: 920px; margin: 0 auto; padding: 24px 16px 48px; }
+  main { max-width: 1180px; margin: 0 auto; padding: 24px 16px 48px; }
   h1 { font-size: 1.4rem; margin: 0 0 4px; }
-  p.lead { color: var(--dim); margin: 0 0 20px; }
-  .grid { display:grid; grid-template-columns: 1fr 1fr; gap: 16px; }
-  @media (max-width: 640px) { .grid { grid-template-columns: 1fr; } }
+  p.lead { color: var(--dim); margin: 0 0 20px; max-width: 760px; }
+  .grid { display:grid; grid-template-columns: repeat(3, 1fr); gap: 16px; }
+  @media (max-width: 900px) { .grid { grid-template-columns: 1fr 1fr; } }
+  @media (max-width: 600px) { .grid { grid-template-columns: 1fr; } }
   .card { background:var(--panel); border:1px solid var(--line); border-radius:10px; padding:12px; }
-  .card h2 { font-size: 1rem; margin: 0 0 8px; display:flex; justify-content:space-between; align-items:baseline; }
-  .card h2 small { color:var(--dim); font-weight:400; }
+  .card h2 { font-size: 1rem; margin: 0 0 8px; display:flex; justify-content:space-between; align-items:baseline; gap:8px; }
+  .card h2 small { color:var(--dim); font-weight:400; text-align:right; }
+  .card p.key { color:var(--dim); font-size:.8rem; margin:8px 0 0; }
   canvas { width:100%; aspect-ratio:1; background:#0b0d11; border-radius:6px; display:block; }
   .bar { display:flex; flex-wrap:wrap; gap:8px; margin: 16px 0; align-items:center; }
+  .controls { display:flex; flex-wrap:wrap; gap:12px 24px; align-items:center; background:var(--panel); border:1px solid var(--line); border-radius:10px; padding:12px; }
+  .controls label { color:var(--dim); font-size:.9rem; display:flex; gap:8px; align-items:center; }
+  .controls output { color:var(--text); min-width: 15em; font-size:.85rem; }
+  select { background:#0b0d11; color:var(--text); border:1px solid var(--line); border-radius:6px; padding:4px 6px; font:inherit; font-size:.9rem; }
+  input[type=range] { accent-color: var(--warn); width: 160px; }
   button { background:var(--panel); color:var(--text); border:1px solid var(--line); border-radius:8px; padding:8px 14px; font:inherit; cursor:pointer; }
   button:hover:not(:disabled) { border-color:var(--accent); }
   button:disabled { opacity:.5; cursor:default; }
@@ -26,21 +33,38 @@
   .score div { background:var(--panel); border:1px solid var(--line); border-radius:8px; padding:8px; }
   .score b { display:block; font-size:1.3rem; }
   .score span { color:var(--dim); font-size:.8rem; }
-  #status { color:var(--dim); min-height:1.5em; }
-  details { margin-top: 24px; color:var(--dim); }
+  #status { color:var(--dim); min-height:1.5em; margin-top:12px; }
+  #wallNote { color:var(--warn); font-size:.85rem; display:none; }
+  details { margin-top: 24px; color:var(--dim); max-width: 860px; }
   details summary { cursor:pointer; color:var(--text); }
   code { background:#0b0d11; padding:1px 5px; border-radius:4px; }
   a { color: var(--accent); }
+  .sw { display:inline-block; width:18px; height:0; border-top:2px solid; vertical-align:middle; margin:0 4px 0 6px; }
 </style>
 </head>
 <body>
 <main>
   <h1>Oneiros</h1>
-  <p class="lead">A small world model learned how a dot moves. On the left it plans by imagining futures in its own latent space. On the right, random pushes. Same start, same goal. The model runs in this page; there is no server.</p>
+  <p class="lead">A small world model learned how a dot moves. On the left it plans by imagining futures in its own latent space, and the middle panel shows that imagination. On the right, random pushes. Same start, same goal. The model runs in this page; there is no server.</p>
 
-  <div class="grid">
-    <div class="card"><h2>Learned planner <small id="lSteps">ready</small></h2><canvas id="cL" width="480" height="480"></canvas></div>
-    <div class="card"><h2>Random actions <small id="rSteps">ready</small></h2><canvas id="cR" width="480" height="480"></canvas></div>
+  <div class="controls">
+    <label>Planner
+      <select id="planner">
+        <option value="cem">Cross-entropy method (3 rounds of 256)</option>
+        <option value="random">Random shooting (768 at once)</option>
+      </select>
+    </label>
+    <label>Model error
+      <input id="noise" type="range" min="0" max="0.5" step="0.05" value="0">
+      <output id="noiseOut">none</output>
+    </label>
+    <label>World
+      <select id="world">
+        <option value="open">Open box</option>
+        <option value="wall">Wall in the middle</option>
+      </select>
+    </label>
+    <span id="wallNote">The model was trained without this wall. It does not know it is there.</span>
   </div>
 
   <div class="bar">
@@ -49,6 +73,15 @@
     <button id="batch" disabled>Run 20 episodes</button>
     <button id="stop" disabled>Stop</button>
   </div>
+
+  <div class="grid">
+    <div class="card"><h2>Learned planner <small id="lSteps">ready</small></h2><canvas id="cL" width="480" height="480"></canvas>
+      <p class="key"><span class="sw" style="border-color:#7c8aa5"></span>real path <span class="sw" style="border-color:#c4b5fd;border-top-style:dashed"></span>the next 12 steps as the model imagines them, read back into the box</p></div>
+    <div class="card"><h2>Latent view <small id="latInfo">&nbsp;</small></h2><canvas id="cZ" width="480" height="480"></canvas>
+      <p class="key">The model's 16 numbers flattened to 2. Grey mesh: the box at rest, as the model sees it. <span class="sw" style="border-color:#7c8aa5"></span>real states <span class="sw" style="border-color:#c4b5fd;border-top-style:dashed"></span>imagined plan</p></div>
+    <div class="card"><h2>Random actions <small id="rSteps">ready</small></h2><canvas id="cR" width="480" height="480"></canvas></div>
+  </div>
+
   <div id="status">Loading the model...</div>
 
   <div class="score">
@@ -60,56 +93,113 @@
 
   <details>
     <summary>What am I looking at?</summary>
-    <p>The world is a dot with velocity in a walled box. The model (a JEPA) encodes the dot's state and the goal into 16 numbers, and a predictor learns how those numbers change when the dot is pushed. There is no picture-making part. To act, the planner tries 256 random sequences of 12 pushes in imagination, keeps the ten percent that end nearest the goal, refits and repeats three times, then makes the first push of the best sequence and plans again. It never sees the box's physics. A step counts as reaching the goal when the dot is within 0.12 of it. Each episode has 60 steps.</p>
-    <p><b>Limits.</b> This is a toy: a point mass, a model of about 240 KB, and the true position as input (not pixels). The repository's test run reports 95% for the planner against 20% for random over 20 seeds in Python. This page uses its own random numbers, so its episodes differ and the counts will not match exactly. The JavaScript port is checked against the Python model by <code>node web/test_oneiros.mjs</code>.</p>
+    <p>The world is a dot with velocity in a walled box. The model (a JEPA) encodes the dot's state and the goal into 16 numbers, and a predictor learns how those numbers change when the dot is pushed. There is no picture-making part. To act, the planner tries sequences of 12 pushes in imagination, scores each by how close its imagined end is to the goal's 16 numbers, makes the first push of the best one and plans again. The cross-entropy method samples 256 sequences, keeps the best ten percent, refits and repeats three times. Random shooting samples 768 sequences once and keeps the best, so both make the same number of predictor calls. Neither ever sees the box's physics. A step counts as reaching the goal when the dot is within 0.12 of it. Each episode has 60 steps.</p>
+    <p><b>Latent view.</b> The middle panel projects the model's 16 numbers onto the two directions where they vary most, refitted for each goal. The dashed line is what the model imagines the next 12 steps will do. It is usually close for a few steps and then drifts, which is why the planner replans every step. The dashed line on the left is the same imagined path, read back into the box by a straight-line fit, so treat it as approximate.</p>
+    <p><b>Model error.</b> The slider adds fixed random noise to the predictor's weights. The encoder is left alone, so the goal is still understood; only the imagined futures go wrong. The number next to the slider is how far the noisy predictor's next step lands from the clean one, as a fraction of a whole step. Raise it and watch the imagined path come apart from the real one, and the planner start to miss.</p>
+    <p><b>Wall.</b> The model was trained in an empty box. With the wall on, start and goal are on opposite sides. The planner's imagination has no wall in it, so it keeps steering toward the goal through the wall and only gets round it by luck or by sliding off the end. This is a known limit of this model, shown on purpose. A model would have to be trained with walls to plan around them.</p>
+    <p><b>Limits.</b> This is a toy: a point mass, a model of about 240 KB, and the true position as input (not pixels). The repository's test run reports 95% for the planner against 20% for random over 20 seeds in Python. This page uses its own random numbers, so its episodes differ and the counts will not match exactly. The JavaScript port is checked against the Python model by <code>node web/test_oneiros.mjs</code>, and <code>web/README.md</code> has measured numbers for both planners, the model error levels and the wall.</p>
     <p>Source, tests and results: <a href="https://github.com/mal0ware/Oneiros">github.com/mal0ware/Oneiros</a>.</p>
   </details>
 </main>
 
 <script type="module">
-import { PointMass, WorldModel, plan, rng, REACH_TOL } from "./oneiros.js";
+import {
+  PointMass, WorldModel, ENV, MIDDLE_WALL, withObstacles, planDetailed, perturbPredictor,
+  predictorError, latentMap, resetAcross, rng, REACH_TOL,
+} from "./oneiros.js";
 
 const MAX = 60;
 const $ = (id) => document.getElementById(id);
-const cL = $("cL"), cR = $("cR");
-let model, ep = null, running = false, stopFlag = false;
+const cL = $("cL"), cR = $("cR"), cZ = $("cZ");
+let clean, model, ep = null, stopFlag = false;
 const tally = { ep: 0, l: 0, r: 0, steps: [] };
 
+const plannerCfg = () => ($("planner").value === "random" ? { method: "random", nSamples: 768 } : { method: "cem" });
+const worldCfg = () => ($("world").value === "wall" ? withObstacles(MIDDLE_WALL) : ENV);
+
 function newEpisode(seed) {
-  const random = rng(seed), env = new PointMass(), envR = new PointMass();
-  env.reset(random);
+  const random = rng(seed), env = new PointMass(worldCfg()), envR = new PointMass(worldCfg());
+  if ($("world").value === "wall") resetAcross(env, random); else env.reset(random);
   envR.reset(null, env.state, env.goal);
-  ep = { seed, random, rr: rng(seed * 1000 + 7), env, envR, g: env.goalObs(),
+  const lm = latentMap(clean, env.goal);
+  ep = { seed, random, rr: rng(seed * 1000 + 7), env, envR, g: env.goalObs(), lm,
+         zGoal: clean.encode(env.goalObs()),
          trailL: [env.state.slice(0, 2)], trailR: [env.state.slice(0, 2)],
+         realZ: [clean.encode(env.obs())], imag: null,
          doneL: null, doneR: null, t: 0 };
+  // a preview plan from a separate random stream, drawn but not executed
+  ep.imag = planDetailed(model, env.obs(), ep.g, rng(seed + 1), plannerCfg()).latents;
+  $("latInfo").textContent = `2 of 16 numbers, ${(lm.explained * 100).toFixed(0)}% of the spread`;
   draw(); $("lSteps").textContent = "ready"; $("rSteps").textContent = "ready";
 }
 
-function drawOne(cv, env, trail, done) {
-  const ctx = cv.getContext("2d"), W = cv.width;
-  const X = (v) => v * W, Y = (v) => (1 - v) * W;
+function frame(ctx, W, env) {
   ctx.clearRect(0, 0, W, W);
   ctx.strokeStyle = "#2a2f3a"; ctx.lineWidth = 2; ctx.strokeRect(1, 1, W - 2, W - 2);
+  ctx.fillStyle = "#3a4152";
+  for (const [x0, y0, x1, y1] of env.c.obstacles || []) ctx.fillRect(x0 * W, (1 - y1) * W, (x1 - x0) * W, (y1 - y0) * W);
+}
+function path(ctx, pts, X, Y, color, dashed) {
+  if (!pts.length) return;
+  ctx.beginPath(); pts.forEach((p, i) => (i ? ctx.lineTo(X(p[0]), Y(p[1])) : ctx.moveTo(X(p[0]), Y(p[1]))));
+  ctx.strokeStyle = color; ctx.lineWidth = 2; ctx.setLineDash(dashed ? [5, 5] : []); ctx.stroke(); ctx.setLineDash([]);
+}
+function drawOne(cv, env, trail, done, imagined) {
+  const ctx = cv.getContext("2d"), W = cv.width;
+  const X = (v) => v * W, Y = (v) => (1 - v) * W;
+  frame(ctx, W, env);
   ctx.beginPath(); ctx.arc(X(env.goal[0]), Y(env.goal[1]), REACH_TOL * W, 0, 7);
   ctx.strokeStyle = "rgba(94,234,212,.35)"; ctx.setLineDash([6, 6]); ctx.stroke(); ctx.setLineDash([]);
   star(ctx, X(env.goal[0]), Y(env.goal[1]), 11, "#5eead4");
-  ctx.beginPath(); trail.forEach((p, i) => (i ? ctx.lineTo(X(p[0]), Y(p[1])) : ctx.moveTo(X(p[0]), Y(p[1]))));
-  ctx.strokeStyle = done ? "#5eead4" : "#7c8aa5"; ctx.lineWidth = 2; ctx.stroke();
+  path(ctx, trail, X, Y, done ? "#5eead4" : "#7c8aa5", false);
+  if (imagined && !done) path(ctx, imagined, X, Y, "#c4b5fd", true);
   const p = env.state;
   ctx.beginPath(); ctx.arc(X(p[0]), Y(p[1]), 10, 0, 7); ctx.fillStyle = done ? "#5eead4" : "#e6e8ee"; ctx.fill();
+}
+function drawLatent() {
+  const ctx = cZ.getContext("2d"), W = cZ.width, lm = ep.lm, n = lm.n;
+  const imag = ep.doneL ? [] : (ep.imag || []).map(lm.project), real = ep.realZ.map(lm.project), goal = lm.project(ep.zGoal);
+  // fit the view to the mesh, the goal and the paths, with a margin
+  const all = [...lm.grid, ...imag, ...real, goal];
+  const xs = all.map((p) => p[0]), ys = all.map((p) => p[1]);
+  const x0 = Math.min(...xs), x1 = Math.max(...xs), y0 = Math.min(...ys), y1 = Math.max(...ys);
+  const span = Math.max(x1 - x0, y1 - y0) * 1.1 || 1, cx = (x0 + x1) / 2, cy = (y0 + y1) / 2;
+  const X = (v) => ((v - cx) / span + 0.5) * W, Y = (v) => (0.5 - (v - cy) / span) * W;
+  ctx.clearRect(0, 0, W, W);
+  ctx.strokeStyle = "#2a2f3a"; ctx.lineWidth = 1;
+  for (let i = 0; i < n; i++) {
+    for (const at of [(j) => lm.grid[i * n + j], (j) => lm.grid[j * n + i]]) {
+      ctx.beginPath();
+      for (let j = 0; j < n; j++) { const p = at(j); j ? ctx.lineTo(X(p[0]), Y(p[1])) : ctx.moveTo(X(p[0]), Y(p[1])); }
+      ctx.stroke();
+    }
+  }
+  star(ctx, X(goal[0]), Y(goal[1]), 11, "#5eead4");
+  path(ctx, real, X, Y, ep.doneL ? "#5eead4" : "#7c8aa5", false);
+  path(ctx, imag, X, Y, "#c4b5fd", true);
+  ctx.fillStyle = "#c4b5fd";
+  imag.slice(1).forEach((p) => { ctx.beginPath(); ctx.arc(X(p[0]), Y(p[1]), 2.5, 0, 7); ctx.fill(); });
+  const c = real[real.length - 1];
+  ctx.beginPath(); ctx.arc(X(c[0]), Y(c[1]), 7, 0, 7); ctx.fillStyle = ep.doneL ? "#5eead4" : "#e6e8ee"; ctx.fill();
 }
 function star(ctx, x, y, r, color) {
   ctx.beginPath();
   for (let i = 0; i < 10; i++) { const a = -Math.PI / 2 + (i * Math.PI) / 5, rr = i % 2 ? r * 0.45 : r; ctx.lineTo(x + rr * Math.cos(a), y + rr * Math.sin(a)); }
   ctx.closePath(); ctx.fillStyle = color; ctx.fill();
 }
-function draw() { drawOne(cL, ep.env, ep.trailL, ep.doneL); drawOne(cR, ep.envR, ep.trailR, ep.doneR); }
+function draw() {
+  drawOne(cL, ep.env, ep.trailL, ep.doneL, ep.imag ? ep.imag.map(ep.lm.decode) : null);
+  drawOne(cR, ep.envR, ep.trailR, ep.doneR);
+  drawLatent();
+}
 
 function stepOnce() {
   ep.t++;
   if (ep.doneL === null) {
-    const a = plan(model, ep.env.obs(), ep.g, ep.random);
-    const r = ep.env.step(a); ep.trailL.push(ep.env.state.slice(0, 2));
+    const p = planDetailed(model, ep.env.obs(), ep.g, ep.random, plannerCfg());
+    const r = ep.env.step(p.action); ep.trailL.push(ep.env.state.slice(0, 2));
+    ep.realZ.push(clean.encode(ep.env.obs()));
+    ep.imag = p.latents;
     if (r.dist <= REACH_TOL) { ep.doneL = ep.t; $("lSteps").textContent = `reached in ${ep.t} steps`; }
     else $("lSteps").textContent = `step ${ep.t}`;
   }
@@ -128,6 +218,10 @@ function stepOnce() {
 }
 const tick = () => new Promise((r) => setTimeout(r, 30));
 
+function resetTally() {
+  tally.ep = tally.l = tally.r = 0; tally.steps = [];
+  $("sEp").textContent = 0; $("sL").textContent = 0; $("sR").textContent = 0; $("sMed").textContent = "-";
+}
 function record() {
   tally.ep++;
   if (ep.doneL) { tally.l++; tally.steps.push(ep.doneL); }
@@ -136,7 +230,10 @@ function record() {
   const s = [...tally.steps].sort((a, b) => a - b);
   $("sMed").textContent = s.length ? s[Math.floor(s.length / 2)] : "-";
 }
-function lock(on) { running = on; $("run").disabled = $("next").disabled = $("batch").disabled = on; $("stop").disabled = !on; }
+function lock(on) {
+  for (const id of ["run", "next", "batch", "planner", "noise", "world"]) $(id).disabled = on;
+  $("stop").disabled = !on;
+}
 
 async function runEpisode() {
   while (!stopFlag) { if (stepOnce()) { record(); return true; } await tick(); }
@@ -152,16 +249,35 @@ $("batch").onclick = async () => {
   lock(true); stopFlag = false;
   for (let i = 0; i < 20 && !stopFlag; i++) {
     newEpisode(Math.floor(Math.random() * 1e9));
-    $("status").textContent = `Episode ${i + 1} of 20 (about 0.2 s of planning per step)...`;
+    $("status").textContent = `Episode ${i + 1} of 20 (a fraction of a second of planning per step)...`;
     if (!(await runEpisode())) break;
   }
   lock(false); $("status").textContent = stopFlag ? "Stopped." : "Finished 20 episodes.";
 };
 $("stop").onclick = () => { stopFlag = true; };
 
+// Changing a setting restarts the episode and the counters, so the counters
+// always describe one setting.
+function noiseLabel() {
+  const eps = Number($("noise").value);
+  $("noiseOut").textContent = eps ? `${eps.toFixed(2)}: next step off by ${(predictorError(clean, perturbPredictor(clean, eps)) * 100).toFixed(0)}% of a step` : "none";
+}
+function settingsChanged(note) {
+  model = perturbPredictor(clean, Number($("noise").value));
+  noiseLabel();
+  $("wallNote").style.display = $("world").value === "wall" ? "inline" : "none";
+  resetTally();
+  newEpisode(ep ? ep.seed : 1);
+  $("status").textContent = note;
+}
+$("planner").onchange = () => settingsChanged("Planner changed. Counters reset.");
+$("noise").oninput = noiseLabel;
+$("noise").onchange = () => settingsChanged("Model error changed. Counters reset.");
+$("world").onchange = () => settingsChanged($("world").value === "wall" ? "Wall on. Start and goal are now on opposite sides." : "Wall off.");
+
 fetch("model.json").then((r) => r.json()).then((j) => {
-  model = new WorldModel(j); newEpisode(1);
-  $("run").disabled = $("next").disabled = $("batch").disabled = false;
+  clean = new WorldModel(j); model = clean; newEpisode(1);
+  for (const id of ["run", "next", "batch"]) $(id).disabled = false;
   $("status").textContent = "Model loaded (about 400 KB). Press Run.";
 }).catch((e) => { $("status").textContent = "Could not load model.json. Serve this folder over http, for example: python -m http.server 8800"; console.error(e); });
 </script>
