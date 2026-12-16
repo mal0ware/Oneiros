@@ -37,7 +37,8 @@ class ModelConfig:
     action_dim: int = 2
     img_channels: int = 2  # agent + goal channels when obs_mode == "image"
     img_size: int = 32
-    vector_dim: int = 6  # state(4) + goal(2)
+    vector_dim: int = 6  # state(4) + goal(2), plus 1 for the wall flag
+    wall_flag: bool = False  # last vector input is 1.0 when the middle wall is in
     hidden: int = 128
     ema_decay: float = 0.99
 

@@ -1,6 +1,8 @@
 // Measures the browser planners on a fixed set of seeded start and goal pairs.
 // Run from the repo root:  node web/bench.mjs            (all configs, about 10 minutes on 8+ cores)
 //                          node web/bench.mjs cem rs768  (only the named configs)
+// BENCH_MODEL=model_walls.json picks the model trained with walls (default model.json),
+// BENCH_SEED0=50 the second block of pairs, BENCH_OUT a different output file.
 // Each config runs in its own worker thread. Prints a markdown table and writes
 // web/bench_results.json. The numbers in web/README.md come from this script.
 import { readFileSync, writeFileSync } from "node:fs";
@@ -13,6 +15,7 @@ import {
 export const EPISODES = Number(process.env.BENCH_EPISODES) || 50;
 export const SEED0 = Number(process.env.BENCH_SEED0) || 0; // seeds SEED0 .. SEED0 + EPISODES - 1
 export const MAX_STEPS = 60;
+export const MODEL = process.env.BENCH_MODEL || "model.json";
 
 // name: [policy, planner settings, predictor noise, world]
 export const CONFIGS = {
@@ -81,7 +84,7 @@ const median = (xs) => {
 };
 
 function loadModel() {
-  return new WorldModel(JSON.parse(readFileSync(new URL("model.json", import.meta.url))));
+  return new WorldModel(JSON.parse(readFileSync(new URL(MODEL, import.meta.url))));
 }
 
 export function runConfig(name, episodes = EPISODES) {
@@ -95,7 +98,7 @@ export function runConfig(name, episodes = EPISODES) {
   const ok = eps.filter((e) => e.reached).map((e) => e.steps);
   const gapAt = (h) => (conf[0] === "plan" ? median(eps.map((e) => e.gaps[h - 1])) : null);
   return {
-    name, seeds: [SEED0, SEED0 + episodes - 1], policy: conf[0], planner: conf[1], noise: conf[2], world: conf[3], episodes,
+    name, model: MODEL, seeds: [SEED0, SEED0 + episodes - 1], policy: conf[0], planner: conf[1], noise: conf[2], world: conf[3], episodes,
     reached: ok.length, medianSteps: median(ok), meanSteps: ok.length ? ok.reduce((a, b) => a + b, 0) / ok.length : null,
     msPerStep: ms / totalSteps, predictorError: predictorError(clean, model),
     imaginationGap: { h1: gapAt(1), h4: gapAt(4), h12: gapAt(12) },

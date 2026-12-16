@@ -166,6 +166,35 @@ check("planner cost matches torch", e4 < 1e-4, `max relative error ${e4.toExpone
   check("wall episodes put the wall between start and goal", ok);
 }
 
+// 4f. the model trained with walls (model_walls.json): 7 inputs, the last one the
+// wall flag. Encoder, predictor and planner cost against torch; and the old model
+// ignores the flag that PointMass.obs() now appends.
+const wallsModel = new WorldModel(JSON.parse(readFileSync(here("model_walls.json"))));
+{
+  const w = fx.walls_model;
+  let ee = 0, ep = 0;
+  w.encode.obs.forEach((o, i) => { ee = Math.max(ee, maxAbs(Array.from(wallsModel.encode(o)), w.encode.z[i])); });
+  w.predict.z.forEach((z, i) => {
+    const out = wallsModel.predict(Float32Array.from(z), Float32Array.from(w.predict.a[i]), 1);
+    ep = Math.max(ep, maxAbs(Array.from(out), w.predict.z_next[i]));
+  });
+  const wz0 = wallsModel.encode(w.score.cur), wzg = wallsModel.encode(w.score.goal_obs);
+  const wc = Array.from(scoreSequences(wallsModel, wz0, wzg, Float32Array.from(w.score.seqs.flat(2)), 16, 12));
+  const es = Math.max(...wc.map((c, i) => Math.abs(c - w.score.costs[i]) / Math.abs(w.score.costs[i])));
+  const flags = new Set(w.encode.obs.map((o) => o[6]));
+  check("walls model matches torch (encoder, predictor, planner cost)",
+    wallsModel.inputs === 7 && flags.size === 2 && ee < 1e-4 && ep < 1e-4 && es < 1e-4,
+    `max abs error ${ee.toExponential(2)} / ${ep.toExponential(2)}, cost relative ${es.toExponential(2)}`);
+  // the flag matters to the walls model and not to the old one
+  const env = new PointMass(withObstacles(MIDDLE_WALL));
+  env.reset(rng(3));
+  const o7 = env.obs(), o6 = o7.slice(0, 6), oOpen = [...o6, 0];
+  check("wall flag: read by the walls model, ignored by model.json",
+    o7.length === 7 && o7[6] === 1 && new PointMass().obs()[6] === 0 &&
+    maxAbs(Array.from(model.encode(o7)), Array.from(model.encode(o6))) === 0 &&
+    maxAbs(Array.from(wallsModel.encode(o7)), Array.from(wallsModel.encode(oOpen))) > 1e-3);
+}
+
 // 5. behaviour: 20 seeded episodes, learned planner against random actions
 const K = 20, MAX = 60;
 let mpc = 0, rnd = 0, steps = [];

@@ -1,8 +1,14 @@
-"""Export the committed vector checkpoint and test fixtures for the browser demo.
+"""Export the committed vector checkpoints and test fixtures for the browser demo.
 
-Writes web/model.json (weights) and web/fixtures.json (inputs and outputs from
-the real PyTorch/numpy code). web/test_oneiros.mjs checks the JavaScript port
-against these. Run from the repo root: python tools/export_web.py
+Writes web/model.json (oneiros/checkpoint.pt), web/model_walls.json
+(oneiros/checkpoint_walls.pt, trained with the middle wall in half of its
+episodes) and web/fixtures.json (inputs and outputs from the real PyTorch/numpy
+code). web/test_oneiros.mjs checks the JavaScript port against these. Run from
+the repo root: python tools/export_web.py
+
+Each fixture section draws from its own place in the random stream, and the
+walls model's section comes last with its own generator, so adding it left
+every earlier section unchanged.
 """
 
 from __future__ import annotations
@@ -13,12 +19,13 @@ import os
 import numpy as np
 import torch
 
-from oneiros.env import PointMass, PointMassConfig
+from oneiros.env import MIDDLE_WALL, PointMass, PointMassConfig
 from oneiros.planner import LatentMPCPlanner, PlannerConfig
 from oneiros.train import load_model
 
 OUT = "web"
 CKPT = "oneiros/checkpoint.pt"
+WALLS_CKPT = "oneiros/checkpoint_walls.pt"
 
 
 def lin(m: torch.nn.Linear) -> dict:
@@ -32,18 +39,68 @@ def mlp(seq: torch.nn.Sequential) -> list:
     return [lin(m) for m in seq if isinstance(m, torch.nn.Linear)]
 
 
-def main() -> None:
-    model = load_model(CKPT)
+def export_weights(model, path: str) -> None:
     assert model.cfg.obs_mode == "vector"
-    os.makedirs(OUT, exist_ok=True)
     weights = {
         "latent_dim": model.cfg.latent_dim,
         "action_dim": model.cfg.action_dim,
         "encoder": mlp(model.encoder.net),
         "predictor": mlp(model.predictor.net),
     }
-    with open(f"{OUT}/model.json", "w") as f:
+    if model.cfg.wall_flag:
+        weights["wall_flag"] = True
+    with open(path, "w") as f:
         json.dump(weights, f, separators=(",", ":"))
+
+
+def walls_fixtures(model) -> dict:
+    """Encoder, predictor and planner-cost fixtures for the walls model.
+
+    Observations carry the wall flag as a seventh number: half come from the
+    box with the middle wall (flag 1), half from the open box (flag 0).
+    """
+    rng = np.random.default_rng(456)
+    obs: list = []
+    for i in range(20):
+        walled = i % 2 == 1
+        cfg = PointMassConfig(obstacles=MIDDLE_WALL) if walled else PointMassConfig()
+        env = PointMass(config=cfg, seed=5)
+        env.reset(seed=int(rng.integers(1_000_000)))
+        for _ in range(int(rng.integers(0, 10))):
+            env.step(rng.uniform(-1, 1, 2))
+        obs.append(env.state_obs().tolist() + [float(walled)])
+    with torch.no_grad():
+        x = torch.tensor(obs, dtype=torch.float32)
+        z = model.encode(x)
+        a = torch.tensor(rng.uniform(-1, 1, (20, 2)), dtype=torch.float32)
+        zn = model.predict(z, a)
+    e = PointMass(config=PointMassConfig(obstacles=MIDDLE_WALL), seed=9)
+    e.reset(seed=9)
+    cur = np.concatenate([e.state_obs(), [1.0]]).astype(np.float32)
+    g = e.goal
+    goal_obs = np.array([g[0], g[1], 0.0, 0.0, g[0], g[1], 1.0], dtype=np.float32)
+    planner = LatentMPCPlanner(model, PlannerConfig(seed=0))
+    seqs = rng.uniform(-1, 1, (16, 12, 2)).astype(np.float32)
+    with torch.no_grad():
+        costs = planner._score_sequences(
+            planner._encode(cur), planner._encode(goal_obs), torch.from_numpy(seqs)
+        ).numpy()
+    return {
+        "encode": {"obs": obs, "z": z.numpy().tolist()},
+        "predict": {"z": z.numpy().tolist(), "a": a.numpy().tolist(),
+                    "z_next": zn.numpy().tolist()},
+        "score": {"cur": cur.tolist(), "goal_obs": goal_obs.tolist(), "seqs": seqs.tolist(),
+                  "costs": costs.tolist()},
+    }
+
+
+def main() -> None:
+    model = load_model(CKPT)
+    os.makedirs(OUT, exist_ok=True)
+    export_weights(model, f"{OUT}/model.json")
+    walls_model = load_model(WALLS_CKPT)
+    assert walls_model.cfg.wall_flag
+    export_weights(walls_model, f"{OUT}/model_walls.json")
 
     rng = np.random.default_rng(123)
     fx: dict = {}
@@ -137,9 +194,12 @@ def main() -> None:
                       "goal": [0.9, 0.9], "actions": actions, "states": states})
     fx["env_walls"] = walls
 
+    # the model trained with walls: its own generator, so the sections above are unchanged
+    fx["walls_model"] = walls_fixtures(walls_model)
+
     with open(f"{OUT}/fixtures.json", "w") as f:
         json.dump(fx, f, separators=(",", ":"))
-    for name in ("model.json", "fixtures.json"):
+    for name in ("model.json", "model_walls.json", "fixtures.json"):
         print(name, os.path.getsize(f"{OUT}/{name}"), "bytes")
 
 

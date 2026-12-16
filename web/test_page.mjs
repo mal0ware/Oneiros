@@ -14,7 +14,7 @@ const check = (name, ok, detail = "") => { console.log(`${ok ? "PASS" : "FAIL"} 
 
 // ---- stand-in DOM built from the ids in the page ----
 const ids = [...html.matchAll(/\bid="([^"]+)"/g)].map((m) => m[1]);
-const values = { planner: "cem", noise: "0", world: "open" };
+const values = { planner: "cem", noise: "0", world: "open", modelPick: "open" };
 let drawCalls = 0, badCalls = 0;
 function fakeContext() {
   return new Proxy({}, {
@@ -73,7 +73,11 @@ check("model error slider shows the one-step error", /next step off by \d+% of a
 el("world").value = "wall"; el("world").onchange();
 check("wall toggle shows the warning", el("wallNote").style.display === "inline" && /Wall on/.test(el("status").textContent));
 
-// a few steps in the hardest setting: random shooting, noisy model, wall
+el("modelPick").value = "walls"; el("modelPick").onchange();
+check("model picker switches to the model trained with walls",
+  /Model changed/.test(el("status").textContent) && /half of its training episodes/.test(el("wallNote").textContent));
+
+// a few steps in the hardest setting: random shooting, noisy model, wall, walls model
 el("run").onclick();
 await waitFor(() => /step [3-9]|reached/.test(el("lSteps").textContent), 60000);
 el("stop").onclick();

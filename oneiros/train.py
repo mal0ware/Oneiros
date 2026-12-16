@@ -28,6 +28,7 @@ from .model import JEPA, ModelConfig, jepa_loss
 # just the repo root.
 _PKG_DIR = Path(__file__).resolve().parent
 CHECKPOINT_PATH = str(_PKG_DIR / "checkpoint.pt")
+WALLS_CHECKPOINT_PATH = str(_PKG_DIR / "checkpoint_walls.pt")
 IMAGE_CHECKPOINT_PATH = str(_PKG_DIR / "checkpoint_image.pt")
 
 
@@ -57,9 +58,17 @@ def train(
     checkpoint_path: str = CHECKPOINT_PATH,
     env_config: PointMassConfig | None = None,
     frame_stack: int = 1,
+    wall_fraction: float = 0.0,
     verbose: bool = True,
 ) -> dict:
-    """Train the model and save a checkpoint. Returns a metrics dict."""
+    """Train the model and save a checkpoint. Returns a metrics dict.
+
+    ``wall_fraction > 0`` (vector models only) puts the demo's middle wall in
+    that fraction of the training episodes and adds a wall flag as a seventh
+    vector input; see ``collect_rollouts``.
+    """
+    if wall_fraction > 0 and obs_mode != "vector":
+        raise ValueError("wall_fraction needs obs_mode='vector'; images do not draw walls")
     set_seed(seed)
 
     data = collect_rollouts(
@@ -68,6 +77,7 @@ def train(
         seed=seed,
         env_config=env_config,
         frame_stack=frame_stack,
+        wall_fraction=wall_fraction,
     )
     k_t, k_next = _obs_keys(obs_mode)
     obs_t = torch.from_numpy(data[k_t])
@@ -79,6 +89,8 @@ def train(
         obs_mode=obs_mode,
         latent_dim=latent_dim,
         img_channels=2 * frame_stack if obs_mode == "image" else 2,
+        vector_dim=7 if wall_fraction > 0 else 6,
+        wall_flag=wall_fraction > 0,
     )
     model = JEPA(cfg)
     opt = torch.optim.Adam(model.parameters(), lr=lr)
@@ -119,6 +131,7 @@ def train(
             "model_state": model.state_dict(),
             "config": asdict(cfg),
             "env_config": asdict(env_config) if env_config is not None else None,
+            "wall_fraction": wall_fraction,
             "metrics": metrics,
         },
         checkpoint_path,
@@ -198,6 +211,13 @@ def main() -> None:
     p.add_argument("--seed", type=int, default=0)
     p.add_argument("--checkpoint", default=CHECKPOINT_PATH)
     p.add_argument(
+        "--wall-fraction",
+        type=float,
+        default=0.0,
+        help="share of episodes with the demo's middle wall (vector only); adds a "
+        "wall flag input. checkpoint_walls.pt uses 0.5",
+    )
+    p.add_argument(
         "--env",
         choices=["default", "swift"],
         default="default",
@@ -220,6 +240,7 @@ def main() -> None:
         seed=args.seed,
         checkpoint_path=args.checkpoint,
         frame_stack=args.frame_stack,
+        wall_fraction=args.wall_fraction,
     )
 
 

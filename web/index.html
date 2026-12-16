@@ -54,6 +54,12 @@
         <option value="random">Random shooting (768 at once)</option>
       </select>
     </label>
+    <label>Model
+      <select id="modelPick">
+        <option value="open">Trained in an empty box</option>
+        <option value="walls">Trained with the wall in half its episodes</option>
+      </select>
+    </label>
     <label>Model error
       <input id="noise" type="range" min="0" max="0.5" step="0.05" value="0">
       <output id="noiseOut">none</output>
@@ -111,6 +117,7 @@ import {
 const MAX = 60;
 const $ = (id) => document.getElementById(id);
 const cL = $("cL"), cR = $("cR"), cZ = $("cZ");
+const models = {};
 let clean, model, ep = null, stopFlag = false;
 const tally = { ep: 0, l: 0, r: 0, steps: [] };
 
@@ -121,7 +128,7 @@ function newEpisode(seed) {
   const random = rng(seed), env = new PointMass(worldCfg()), envR = new PointMass(worldCfg());
   if ($("world").value === "wall") resetAcross(env, random); else env.reset(random);
   envR.reset(null, env.state, env.goal);
-  const lm = latentMap(clean, env.goal);
+  const lm = latentMap(clean, env.goal, 11, env.wallFlag());
   ep = { seed, random, rr: rng(seed * 1000 + 7), env, envR, g: env.goalObs(), lm,
          zGoal: clean.encode(env.goalObs()),
          trailL: [env.state.slice(0, 2)], trailR: [env.state.slice(0, 2)],
@@ -263,23 +270,30 @@ function noiseLabel() {
   $("noiseOut").textContent = eps ? `${eps.toFixed(2)}: next step off by ${(predictorError(clean, perturbPredictor(clean, eps)) * 100).toFixed(0)}% of a step` : "none";
 }
 function settingsChanged(note) {
+  clean = models[$("modelPick").value];
   model = perturbPredictor(clean, Number($("noise").value));
   noiseLabel();
+  $("wallNote").textContent = $("modelPick").value === "walls"
+    ? "This model saw this wall in half of its training episodes. It still plans by straight-line closeness in its latent space."
+    : "The model was trained without this wall. It does not know it is there.";
   $("wallNote").style.display = $("world").value === "wall" ? "inline" : "none";
   resetTally();
   newEpisode(ep ? ep.seed : 1);
   $("status").textContent = note;
 }
 $("planner").onchange = () => settingsChanged("Planner changed. Counters reset.");
+$("modelPick").onchange = () => settingsChanged("Model changed. Counters reset.");
 $("noise").oninput = noiseLabel;
 $("noise").onchange = () => settingsChanged("Model error changed. Counters reset.");
 $("world").onchange = () => settingsChanged($("world").value === "wall" ? "Wall on. Start and goal are now on opposite sides." : "Wall off.");
 
-fetch("model.json").then((r) => r.json()).then((j) => {
-  clean = new WorldModel(j); model = clean; newEpisode(1);
+const load = (f) => fetch(f).then((r) => r.json()).then((j) => new WorldModel(j));
+Promise.all([load("model.json"), load("model_walls.json")]).then(([open, walls]) => {
+  models.open = open; models.walls = walls;
+  clean = open; model = clean; newEpisode(1);
   for (const id of ["run", "next", "batch"]) $(id).disabled = false;
-  $("status").textContent = "Model loaded (about 400 KB). Press Run.";
-}).catch((e) => { $("status").textContent = "Could not load model.json. Serve this folder over http, for example: python -m http.server 8800"; console.error(e); });
+  $("status").textContent = "Models loaded (about 400 KB each). Press Run.";
+}).catch((e) => { $("status").textContent = "Could not load model.json or model_walls.json. Serve this folder over http, for example: python -m http.server 8800"; console.error(e); });
 </script>
 </body>
 </html>

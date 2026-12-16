@@ -11,7 +11,8 @@ export const ENV = {
 };
 
 // A wall in the middle of the box with a gap at the top. Each obstacle is
-// [x0, y0, x1, y1]. The model was trained without it (see web/README.md).
+// [x0, y0, x1, y1]. model.json was trained without it; model_walls.json had it in
+// half of its training episodes (see web/README.md). Same as MIDDLE_WALL in oneiros/env.py.
 export const MIDDLE_WALL = [[0.47, 0.0, 0.53, 0.62]];
 export const withObstacles = (obstacles) => ({ ...ENV, obstacles });
 
@@ -82,8 +83,12 @@ export class PointMass {
     const dist = Math.hypot(x - this.goal[0], y - this.goal[1]);
     return { state: this.state.slice(), dist, done: dist <= c.radius };
   }
-  obs() { return [...this.state, ...this.goal]; }
-  goalObs() { return [this.goal[0], this.goal[1], 0, 0, this.goal[0], this.goal[1]]; }
+  // state, goal and a wall flag: 1 when the box has obstacles. Only the model
+  // trained with walls reads the flag; WorldModel.encode drops inputs a model
+  // was not trained on, so model.json sees the same 6 numbers as before.
+  obs() { return [...this.state, ...this.goal, this.wallFlag()]; }
+  goalObs() { return [this.goal[0], this.goal[1], 0, 0, this.goal[0], this.goal[1], this.wallFlag()]; }
+  wallFlag() { return (this.c.obstacles || []).length ? 1 : 0; }
 }
 // Obstacle collision, mirrored in oneiros/env.py (_hit_box). The segment from the
 // previous to the new position is tested against the obstacle grown by the agent
@@ -131,6 +136,7 @@ export class WorldModel {
     this.pred = pack(json.predictor);
     this.D = json.latent_dim;
     this.A = json.action_dim;
+    this.inputs = this.enc[0].inn; // 6, or 7 for a model with the wall flag
   }
   // x: Float32Array of n rows, each `inn` wide. Returns n rows of `out`.
   static dense(layer, x, n, relu) {
@@ -147,8 +153,10 @@ export class WorldModel {
     }
     return y;
   }
+  // obs: state(4), goal(2) and optionally the wall flag; anything past the
+  // model's own input width is ignored.
   encode(obs) {
-    let h = Float32Array.from(obs);
+    let h = Float32Array.from(obs.slice(0, this.inputs));
     this.enc.forEach((l, i) => { h = WorldModel.dense(l, h, 1, i < this.enc.length - 1); });
     return h;
   }
@@ -300,14 +308,14 @@ export function predictorError(clean, noisy, nPairs = 64, seed = 7) {
 // per goal because the encoder sees the goal as part of its input. `grid` holds
 // the projected resting points, row by row, for drawing the warped box.
 const VELS = [[0, 0], [0.5, 0], [-0.5, 0], [0, 0.5], [0, -0.5]];
-export function latentMap(model, goal, n = 11) {
+export function latentMap(model, goal, n = 11, wallFlag = 0) {
   const D = model.D, pts = [], Z = [], rest = [];
   for (let i = 0; i < n; i++) for (let j = 0; j < n; j++) {
     const x = 0.04 + (0.92 * i) / (n - 1), y = 0.04 + (0.92 * j) / (n - 1);
     VELS.forEach(([vx, vy], k) => {
       if (k === 0) rest.push(Z.length);
       pts.push([x, y]);
-      Z.push(Array.from(model.encode([x, y, vx, vy, goal[0], goal[1]])));
+      Z.push(Array.from(model.encode([x, y, vx, vy, goal[0], goal[1], wallFlag])));
     });
   }
   const N = Z.length, mean = new Float64Array(D);

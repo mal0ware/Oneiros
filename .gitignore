@@ -21,6 +21,7 @@ htmlcov/
 checkpoint_*.pt
 # ...but the committed image model is a documented deliverable, not scratch.
 !oneiros/checkpoint_image.pt
+!oneiros/checkpoint_walls.pt
 *.ckpt
 scratch/
 scratch_*

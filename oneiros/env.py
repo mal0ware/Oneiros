@@ -16,6 +16,10 @@ from dataclasses import dataclass, field
 
 import numpy as np
 
+# The browser demo's wall: a bar across the middle of the box with a gap above
+# it, as (x0, y0, x1, y1). Same values as MIDDLE_WALL in web/oneiros.js.
+MIDDLE_WALL: tuple[tuple[float, float, float, float], ...] = ((0.47, 0.0, 0.53, 0.62),)
+
 
 @dataclass
 class PointMassConfig:
@@ -33,9 +37,10 @@ class PointMassConfig:
     goal_radius: float = 0.07  # radius (world units) of the rendered goal marker
     radius: float = 0.04  # collision radius of the point mass
     # Axis-aligned obstacles inside the box, each (x0, y0, x1, y1). Empty by
-    # default, which leaves the dynamics exactly as the committed checkpoints
-    # were trained on. The browser demo uses one middle wall; the models have
-    # never seen one (web/README.md shows what that does to planning).
+    # default, which leaves the dynamics exactly as checkpoint.pt and
+    # checkpoint_image.pt were trained on. The browser demo uses one middle
+    # wall (MIDDLE_WALL). checkpoint.pt never saw it; checkpoint_walls.pt had it
+    # in half of its training episodes (web/README.md compares the two).
     obstacles: tuple[tuple[float, float, float, float], ...] = ()
 
     @classmethod
