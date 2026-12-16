@@ -1,0 +1,52 @@
+name: Pages (manual)
+
+# Deploys the browser demo in web/ to GitHub Pages. Manual only: nothing runs
+# until someone presses "Run workflow" in the Actions tab, and Pages has to be
+# switched to "GitHub Actions" as the source in the repo settings first.
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+concurrency:
+  group: pages
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+
+      # Do not publish a port that disagrees with the Python model.
+      - name: Check the port against the fixtures
+        run: node web/test_oneiros.mjs
+
+      - name: Check the page script runs
+        run: node web/test_page.mjs
+
+      # Only what the page needs: no tests, fixtures or benchmark.
+      - name: Stage the site
+        run: |
+          mkdir -p _site
+          cp web/index.html web/oneiros.js web/model.json _site/
+
+      - uses: actions/configure-pages@v5
+
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: _site
+
+      - id: deployment
+        uses: actions/deploy-pages@v4
