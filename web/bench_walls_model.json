@@ -1,0 +1,226 @@
+{
+ "date": "2026-12-16",
+ "note": "Each config run on its own, one after another, with BENCH_MODEL and BENCH_SEED0 as in model and seeds. Oracle rows use no model.",
+ "episodes": 50,
+ "maxSteps": 60,
+ "tolerance": 0.12,
+ "rows": [
+  {
+   "name": "cem",
+   "model": "model.json",
+   "seeds": [
+    50,
+    99
+   ],
+   "policy": "plan",
+   "planner": {
+    "method": "cem"
+   },
+   "noise": 0,
+   "world": "open",
+   "episodes": 50,
+   "reached": 50,
+   "medianSteps": 16.5,
+   "meanSteps": 17.52,
+   "msPerStep": 192.90288287671234,
+   "predictorError": 0,
+   "imaginationGap": {
+    "h1": 0.07576236421086932,
+    "h4": 0.23570982585591835,
+    "h12": 0.5988421280879507
+   }
+  },
+  {
+   "name": "cem-wall",
+   "model": "model_walls.json",
+   "seeds": [
+    0,
+    49
+   ],
+   "policy": "plan",
+   "planner": {
+    "method": "cem"
+   },
+   "noise": 0,
+   "world": "wall",
+   "episodes": 50,
+   "reached": 3,
+   "medianSteps": 19,
+   "meanSteps": 22.333333333333332,
+   "msPerStep": 206.6099215448563,
+   "predictorError": 0,
+   "imaginationGap": {
+    "h1": 0.03746833000677039,
+    "h4": 0.1671525515890751,
+    "h12": 0.4819808184662361
+   }
+  },
+  {
+   "name": "cem-wall",
+   "model": "model_walls.json",
+   "seeds": [
+    50,
+    99
+   ],
+   "policy": "plan",
+   "planner": {
+    "method": "cem"
+   },
+   "noise": 0,
+   "world": "wall",
+   "episodes": 50,
+   "reached": 5,
+   "medianSteps": 23,
+   "meanSteps": 20.8,
+   "msPerStep": 213.73225863052784,
+   "predictorError": 0,
+   "imaginationGap": {
+    "h1": 0.03895885803945158,
+    "h4": 0.17184619071084642,
+    "h12": 0.49695598573824634
+   }
+  },
+  {
+   "name": "cem",
+   "model": "model_walls.json",
+   "seeds": [
+    0,
+    49
+   ],
+   "policy": "plan",
+   "planner": {
+    "method": "cem"
+   },
+   "noise": 0,
+   "world": "open",
+   "episodes": 50,
+   "reached": 45,
+   "medianSteps": 13,
+   "meanSteps": 14.555555555555555,
+   "msPerStep": 200.82948450261782,
+   "predictorError": 0,
+   "imaginationGap": {
+    "h1": 0.04946395440025995,
+    "h4": 0.19612260341144322,
+    "h12": 0.7245808324309244
+   }
+  },
+  {
+   "name": "cem",
+   "model": "model_walls.json",
+   "seeds": [
+    50,
+    99
+   ],
+   "policy": "plan",
+   "planner": {
+    "method": "cem"
+   },
+   "noise": 0,
+   "world": "open",
+   "episodes": 50,
+   "reached": 45,
+   "medianSteps": 15,
+   "meanSteps": 15.822222222222223,
+   "msPerStep": 202.9447966403162,
+   "predictorError": 0,
+   "imaginationGap": {
+    "h1": 0.05028937066253397,
+    "h4": 0.2107331104520515,
+    "h12": 0.7619663886050713
+   }
+  },
+  {
+   "name": "oracle-wall",
+   "model": null,
+   "seeds": [
+    0,
+    49
+   ],
+   "policy": "oracle",
+   "planner": null,
+   "noise": 0,
+   "world": "wall",
+   "episodes": 50,
+   "reached": 29,
+   "medianSteps": 17,
+   "meanSteps": 17.310344827586206,
+   "msPerStep": 1.7449295686719637,
+   "predictorError": 0,
+   "imaginationGap": {
+    "h1": null,
+    "h4": null,
+    "h12": null
+   }
+  },
+  {
+   "name": "oracle-wall",
+   "model": null,
+   "seeds": [
+    50,
+    99
+   ],
+   "policy": "oracle",
+   "planner": null,
+   "noise": 0,
+   "world": "wall",
+   "episodes": 50,
+   "reached": 32,
+   "medianSteps": 16.5,
+   "meanSteps": 17.625,
+   "msPerStep": 1.749446107055961,
+   "predictorError": 0,
+   "imaginationGap": {
+    "h1": null,
+    "h4": null,
+    "h12": null
+   }
+  },
+  {
+   "name": "oracle-nowall-across",
+   "model": null,
+   "seeds": [
+    0,
+    49
+   ],
+   "policy": "oracle",
+   "planner": null,
+   "noise": 0,
+   "world": "across",
+   "episodes": 50,
+   "reached": 50,
+   "medianSteps": 14,
+   "meanSteps": 13.64,
+   "msPerStep": 1.2017941348973606,
+   "predictorError": 0,
+   "imaginationGap": {
+    "h1": null,
+    "h4": null,
+    "h12": null
+   }
+  },
+  {
+   "name": "oracle-nowall-across",
+   "model": null,
+   "seeds": [
+    50,
+    99
+   ],
+   "policy": "oracle",
+   "planner": null,
+   "noise": 0,
+   "world": "across",
+   "episodes": 50,
+   "reached": 50,
+   "medianSteps": 14,
+   "meanSteps": 13.78,
+   "msPerStep": 1.2058345428156747,
+   "predictorError": 0,
+   "imaginationGap": {
+    "h1": null,
+    "h4": null,
+    "h12": null
+   }
+  }
+ ]
+}

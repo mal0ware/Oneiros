@@ -5,7 +5,7 @@ A local demo with no server: the world model, the environment and the planner, p
 Not deployed anywhere. To see it:
 
 ```
-python tools/export_web.py          # only if the checkpoint changed; rewrites web/model.json and web/fixtures.json
+python tools/export_web.py          # only if a checkpoint changed; rewrites web/model.json, web/model_walls.json and web/fixtures.json
 node web/test_oneiros.mjs           # proves the port matches the Python model (about a minute)
 node web/test_page.mjs              # runs the page script in Node with a stand-in DOM, no browser (about 20 s)
 node web/bench.mjs                  # the numbers below (about 15 minutes, one worker thread per config)
@@ -19,7 +19,8 @@ cd web && python -m http.server 8800   # then open http://localhost:8800
 - Learned planner: the real path, plus a dashed line for the 12 steps the model imagines next. The dashed line is read back into box coordinates by a linear fit from latent to position, made on resting and moving points across the box. Its mean error at rest is 0.04 of the box width, so the line is approximate.
 - Latent view: the model's 16 latent numbers projected onto their top two principal components, refitted for each goal. The grey mesh is an 11 by 11 grid of resting positions. For the test goal the two components hold 84% of the spread. The encoded real states and the imagined plan are drawn on top.
 - Model error: the slider adds Gaussian noise to every predictor weight and bias, with standard deviation equal to the slider value times the spread of that layer's weights. The seed is fixed, so a slider value always gives the same model, and the encoder is left alone. The label shows the one-step error: how far the noisy predictor's next latent lands from the clean one, divided by how far the clean one moves in a step, averaged over 64 fixed state and action pairs.
-- Wall: a wall from x = 0.47 to 0.53 and y = 0 to 0.62, with a gap above it. Start and goal are drawn on opposite sides. The environment handles it (the same code is in `oneiros/env.py`), but the model was trained in an empty box and has never seen a wall inside it.
+- Wall: a wall from x = 0.47 to 0.53 and y = 0 to 0.62, with a gap above it. Start and goal are drawn on opposite sides. The environment handles it (the same code is in `oneiros/env.py`). The default model was trained in an empty box and has never seen a wall inside it.
+- Model: the default `model.json`, or `model_walls.json`, trained with the wall in half of its episodes. The second one plans worse with the wall, not better; see the last section.
 
 ## What the tests check
 
@@ -30,12 +31,14 @@ cd web && python -m http.server 8800   # then open http://localhost:8800
 | Environment against numpy, 4 trajectories of 40 steps with wall bounces and clipped actions | max error 1.1e-16 |
 | Environment with the middle wall against numpy, 4 trajectories of 60 steps, 52 steps hitting the wall | max error 2.2e-16 |
 | Planner cost for 16 action sequences against torch | max relative error 8.9e-7 |
+| `model_walls.json`: encoder, predictor and planner cost against torch, 20 observations with and without the wall flag | max error 1.4e-6, 2.4e-7, relative 4.6e-7 |
+| The wall flag in `PointMass.obs()`: read by `model_walls.json`, ignored by `model.json` | exact |
 | `planDetailed` gives the same first action as `plan`; its latents and cost agree with the predictor and `scoreSequences` | exact |
 | Random shooting keeps the cheapest of its samples | exact |
 | Model error: 0 changes nothing, the encoder is untouched, the error grows with the slider | 0.24, 0.69, 1.10 of a step at 0.1, 0.3, 0.5 |
 | Latent view: variance kept, axes oriented with the box, read-out error at rest | 84%, mean 0.040 |
 | Behaviour, 20 seeded episodes, 60 steps each, tolerance 0.12 | planner 20 of 20, random 6 of 20, median 13 steps |
-| Page script in Node: loads, runs an episode, every control works, nothing drawn at NaN | passes |
+| Page script in Node: loads both models, runs an episode, every control works, nothing drawn at NaN | passes |
 
 The behaviour check uses the port's own random numbers, so its episodes are not the ones in the Python gate (95% against 20%). Both say the same thing, and neither is the other's reproduction.
 
@@ -82,6 +85,37 @@ Imagination drift: for each episode's first plan, the benchmark plays the 12 pla
 
 Speed: in the first run CEM and 768-sample random shooting each took about 0.39 s per step and 256-sample random shooting 0.12 s, but thirteen configs were running at once on one i9-13900K, so those times are inflated. In the wall reruns, one config at a time, CEM took 0.22 to 0.29 s per step and 768-sample random shooting 0.23 to 0.24 s. All of these are single runs.
 
+## A model trained with the wall (a negative result)
+
+`oneiros/checkpoint_walls.pt`, exported as `model_walls.json`, was trained with the same script and settings as `checkpoint.pt` except for three: 400 random-policy episodes instead of 200, the middle wall in every second one (`--wall-fraction 0.5`), and training seed 1:
+
+```
+python -m oneiros.train --obs-mode vector --steps 4000 --n-episodes 400 --wall-fraction 0.5 --seed 1 --checkpoint oneiros/checkpoint_walls.pt
+```
+
+Training took 11 s on CPU. The 200 open-box episodes match the number `checkpoint.pt` was trained on. State and goal look the same in both worlds, so this model gets a seventh input, a wall flag that is 1 when the wall is in. The page's Model menu switches between the two models.
+
+The seed was chosen before any wall benchmark ran, by one rule: the lowest seed whose model reached at least 28 of 30 open-box goals in a Python pilot on seeds 1000 to 1029. Seed 0 reached 6 of 30. The original recipe is just as sensitive: at seed 1 it reached 5 of 30 and at seed 2 it reached 28. One trained model per recipe says little about the recipe.
+
+Results from `node web/bench.mjs` on 2026-12-16, CEM 3 x 256, the same pairs as the tables above, each config run on its own, one after another. Raw output is in `bench_walls_model.json`. The old model's rows for seeds 0 to 49 and its wall rows are the runs reported above; its open-box run on seeds 50 to 99 is new.
+
+| World | Model | Seeds 0 to 49: reached, median steps | Seeds 50 to 99: reached, median steps | Both blocks |
+|---|---|---|---|---|
+| Wall, start and goal on opposite sides | `model.json`, never saw the wall | 25/50, 30 | 24/50, 26.5 | 49/100 |
+| Wall, start and goal on opposite sides | `model_walls.json` | 3/50, 19 | 5/50, 23 | 8/100 |
+| Open box | `model.json` | 50/50, 16 | 50/50, 16.5 | 100/100 |
+| Open box | `model_walls.json` | 45/50, 13 | 45/50, 15 | 90/100 |
+| Wall, no model: CEM on the true simulator | none | 29/50, 17 | 32/50, 16.5 | 61/100 |
+| Same pairs without the wall, CEM on the true simulator | none | 50/50, 14 | 50/50, 14 | 100/100 |
+
+Training with the wall made wall crossings much worse, 8 of 100 against 49, and it cost 10 open-box episodes out of 100. The successful episodes are a little faster, but there are few of them.
+
+The last two rows separate the model from the planner. `oracle-wall` runs the same CEM search with the same form of cost, but scores sequences with the real simulator and real positions. With a perfect model, this planner crosses 61 times in 100. The cost only rewards getting closer to the goal by the end of 12 steps, so a start low behind the wall is a trap: every way around first moves away from the goal. The oracle's rate also depends on which pairs it gets; on seeds 1000 to 1019 it crossed 6 times in 20.
+
+So a perfect model would help a little (61 against 49), and this model does far worse than both. In a Python pilot on 50 wall pairs it reached 8 goals with the flag on and 17 with the flag forced to 0, so what it learned about the wall is what hurts. Only 84 of the 10,000 walled training steps touched the wall, because random pushes rarely carry the dot that far. My guess, untested, is that this taught the model that pushing toward the wall does nothing, without teaching it where the gap is, and the planner then stalls in front of the wall. Its one-step prediction is also weaker than the old model's: its loss is 0.76 of the identity baseline on its own data, against 0.17 for `checkpoint.pt`.
+
+What would have to change to plan around the wall: training data that actually reaches the wall and the gap (starts near it, or longer pushes), and a planner cost that is not straight-line closeness, for example a longer horizon or a learned distance that knows the box is split. Neither has been tried.
+
 ## Limits
 
-The demo runs the vector model (true state as input), not the image model. The model was trained without walls, and planning around one would need training data with the wall in it. The latent view is a linear projection of a nonlinear space, so distances in it are only roughly faithful. Browsers vary in speed.
+The demo runs the vector models (true state as input), not the image model. Neither vector model plans around the wall: one never saw it, and the one trained with it does worse (previous section). The latent view is a linear projection of a nonlinear space, so distances in it are only roughly faithful. Browsers vary in speed.

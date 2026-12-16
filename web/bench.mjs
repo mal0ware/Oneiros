@@ -32,6 +32,11 @@ export const CONFIGS = {
   "rs768-wall": ["plan", { method: "random", nSamples: 768 }, 0, "wall"],
   "random-wall": ["random", null, 0, "wall"],
   "cem-nowall-across": ["plan", { method: "cem" }, 0, "across"],
+  // No model: the same CEM and the same cost, with the true simulator in place of
+  // the predictor and positions in place of latents. The best a perfect model could
+  // do with this planner's cost and 12-step horizon.
+  "oracle-wall": ["oracle", null, 0, "wall"],
+  "oracle-nowall-across": ["oracle", null, 0, "across"],
 };
 
 // One episode. Start and goal come from rng(seed); the planner and the random
@@ -46,6 +51,7 @@ export function runEpisode(model, seed, [policy, cfg, , world], maxSteps = MAX_S
   for (let t = 1; t <= maxSteps; t++) {
     let a;
     if (policy === "random") a = [ar.uniform() * 2 - 1, ar.uniform() * 2 - 1];
+    else if (policy === "oracle") a = oraclePlan(env, pr);
     else {
       const p = planDetailed(model, env.obs(), g, pr, cfg);
       a = p.action;
@@ -54,6 +60,40 @@ export function runEpisode(model, seed, [policy, cfg, , world], maxSteps = MAX_S
     if (env.step(a).dist <= REACH_TOL) return { reached: true, steps: t, gaps };
   }
   return { reached: false, steps: maxSteps, gaps };
+}
+
+// CEM as in planDetailed (3 rounds of 256, best 10% refitted), scoring each
+// sequence by running it in a copy of the real environment. The cost has the
+// planner's form, with squared distance in the box instead of in latent space:
+// final distance plus 0.1 times the mean over the 12 steps.
+function oraclePlan(env, random, H = 12, n = 256, iters = 3) {
+  const A = 2, L = H * A, nElite = 25, sim = new PointMass(env.c);
+  const mean = new Float64Array(L), std = new Float64Array(L).fill(0.7), S = new Float64Array(n * L);
+  const cost = (r) => {
+    sim.reset(null, env.state, env.goal);
+    let run = 0, d2 = 0;
+    for (let t = 0; t < H; t++) {
+      const [x, y] = sim.step([S[r * L + 2 * t], S[r * L + 2 * t + 1]]).state;
+      d2 = (x - env.goal[0]) ** 2 + (y - env.goal[1]) ** 2;
+      run += d2;
+    }
+    return d2 + (0.1 * run) / H;
+  };
+  let best = 0;
+  for (let it = 0; it < iters; it++) {
+    for (let r = 0; r < n; r++) for (let j = 0; j < L; j++) S[r * L + j] = Math.min(Math.max(mean[j] + std[j] * random.normal(), -1), 1);
+    const costs = Array.from({ length: n }, (_, r) => cost(r));
+    const idx = Array.from(costs.keys()).sort((p, q) => costs[p] - costs[q]).slice(0, nElite);
+    for (let j = 0; j < L; j++) {
+      let m = 0, v = 0;
+      for (const r of idx) m += S[r * L + j];
+      m /= nElite;
+      for (const r of idx) v += (S[r * L + j] - m) ** 2;
+      mean[j] = m; std[j] = Math.sqrt(v / nElite) + 1e-3;
+    }
+    best = idx[0];
+  }
+  return [S[best * L], S[best * L + 1]];
 }
 
 // Play the planned sequence in a copy of the real environment and measure, at
@@ -112,8 +152,8 @@ export function table(rows) {
     "|---|---|---|---|---|---|---|---|---|",
   ];
   for (const r of rows) {
-    const planner = r.policy === "random" ? "random actions" : r.planner.method === "cem" ? "CEM 3x256" : `random shooting ${r.planner.nSamples}`;
-    const gap = r.policy === "random" ? "-" : `${f(r.imaginationGap.h1)} / ${f(r.imaginationGap.h4)} / ${f(r.imaginationGap.h12)}`;
+    const planner = r.policy === "random" ? "random actions" : r.policy === "oracle" ? "CEM on the true simulator" : r.planner.method === "cem" ? "CEM 3x256" : `random shooting ${r.planner.nSamples}`;
+    const gap = r.policy !== "plan" ? "-" : `${f(r.imaginationGap.h1)} / ${f(r.imaginationGap.h4)} / ${f(r.imaginationGap.h12)}`;
     out.push(`| ${r.name} | ${planner} | ${r.noise} (${f(r.predictorError)}) | ${r.world} | ${r.reached}/${r.episodes} | ${f(r.medianSteps, 1)} | ${f(r.meanSteps, 1)} | ${gap} | ${f(r.msPerStep, 0)} |`);
   }
   return out.join("\n");
