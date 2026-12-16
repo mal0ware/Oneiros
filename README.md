@@ -257,7 +257,7 @@ oneiros/
   demo_agent.py   # scripted agent + diagnostics (GIF, plots)
   checkpoint.pt        # committed vector model (~240 KB)
   checkpoint_image.pt  # committed image model, swift env (~735 KB)
-  checkpoint_walls.pt  # vector model trained with the demo's wall (a negative result, web/README.md)
+  checkpoint_walls.pt  # vector model trained with the demo's wall (no measurable gain, web/README.md)
 tests/            # determinism, shapes, and the seven honesty gates
 assets/           # generated GIF and diagnostic figures
 ```

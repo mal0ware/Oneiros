@@ -1,0 +1,431 @@
+{
+ "date": "2026-12-16",
+ "episodes": 100,
+ "max_steps": 60,
+ "tolerance": 0.12,
+ "planner": "CEM 3x256, horizon 12",
+ "rows": [
+  {
+   "recipe": "committed checkpoint.pt",
+   "seed": 0,
+   "train_s": null,
+   "wall": {
+    "reached": 48,
+    "episodes": 100,
+    "median_steps": 30.5
+   },
+   "open": {
+    "reached": 99,
+    "episodes": 100,
+    "median_steps": 18.0
+   }
+  },
+  {
+   "recipe": "committed checkpoint_walls.pt",
+   "seed": 1,
+   "train_s": null,
+   "wall": {
+    "reached": 13,
+    "episodes": 100,
+    "median_steps": 19.0
+   },
+   "open": {
+    "reached": 87,
+    "episodes": 100,
+    "median_steps": 14.0
+   },
+   "wall_flag0": {
+    "reached": 32,
+    "episodes": 100,
+    "median_steps": 27.0
+   }
+  },
+  {
+   "recipe": "open-200",
+   "seed": 1,
+   "train_s": 12.4,
+   "wall": {
+    "reached": 19,
+    "episodes": 100,
+    "median_steps": 28.0
+   },
+   "open": {
+    "reached": 36,
+    "episodes": 100,
+    "median_steps": 16.0
+   }
+  },
+  {
+   "recipe": "open-200",
+   "seed": 2,
+   "train_s": 13.6,
+   "wall": {
+    "reached": 46,
+    "episodes": 100,
+    "median_steps": 32.0
+   },
+   "open": {
+    "reached": 80,
+    "episodes": 100,
+    "median_steps": 14.5
+   }
+  },
+  {
+   "recipe": "open-200",
+   "seed": 3,
+   "train_s": 14.7,
+   "wall": {
+    "reached": 15,
+    "episodes": 100,
+    "median_steps": 29.0
+   },
+   "open": {
+    "reached": 70,
+    "episodes": 100,
+    "median_steps": 23.5
+   }
+  },
+  {
+   "recipe": "open-200",
+   "seed": 4,
+   "train_s": 10.4,
+   "wall": {
+    "reached": 23,
+    "episodes": 100,
+    "median_steps": 27.0
+   },
+   "open": {
+    "reached": 96,
+    "episodes": 100,
+    "median_steps": 20.0
+   }
+  },
+  {
+   "recipe": "open-200",
+   "seed": 5,
+   "train_s": 10.0,
+   "wall": {
+    "reached": 12,
+    "episodes": 100,
+    "median_steps": 34.5
+   },
+   "open": {
+    "reached": 63,
+    "episodes": 100,
+    "median_steps": 18.0
+   }
+  },
+  {
+   "recipe": "walls-400",
+   "seed": 1,
+   "train_s": 19.2,
+   "wall": {
+    "reached": 13,
+    "episodes": 100,
+    "median_steps": 19.0
+   },
+   "open": {
+    "reached": 87,
+    "episodes": 100,
+    "median_steps": 14.0
+   },
+   "wall_flag0": {
+    "reached": 32,
+    "episodes": 100,
+    "median_steps": 27.0
+   }
+  },
+  {
+   "recipe": "walls-400",
+   "seed": 2,
+   "train_s": 12.4,
+   "wall": {
+    "reached": 30,
+    "episodes": 100,
+    "median_steps": 25.5
+   },
+   "open": {
+    "reached": 98,
+    "episodes": 100,
+    "median_steps": 16.0
+   },
+   "wall_flag0": {
+    "reached": 37,
+    "episodes": 100,
+    "median_steps": 26.0
+   }
+  },
+  {
+   "recipe": "walls-400",
+   "seed": 3,
+   "train_s": 16.4,
+   "wall": {
+    "reached": 27,
+    "episodes": 100,
+    "median_steps": 26.0
+   },
+   "open": {
+    "reached": 43,
+    "episodes": 100,
+    "median_steps": 10.0
+   },
+   "wall_flag0": {
+    "reached": 8,
+    "episodes": 100,
+    "median_steps": 15.0
+   }
+  },
+  {
+   "recipe": "walls-400",
+   "seed": 4,
+   "train_s": 11.7,
+   "wall": {
+    "reached": 19,
+    "episodes": 100,
+    "median_steps": 20.0
+   },
+   "open": {
+    "reached": 100,
+    "episodes": 100,
+    "median_steps": 15.0
+   },
+   "wall_flag0": {
+    "reached": 38,
+    "episodes": 100,
+    "median_steps": 23.5
+   }
+  },
+  {
+   "recipe": "walls-400",
+   "seed": 5,
+   "train_s": 19.1,
+   "wall": {
+    "reached": 32,
+    "episodes": 100,
+    "median_steps": 29.0
+   },
+   "open": {
+    "reached": 31,
+    "episodes": 100,
+    "median_steps": 16.0
+   },
+   "wall_flag0": {
+    "reached": 3,
+    "episodes": 100,
+    "median_steps": 15.0
+   }
+  },
+  {
+   "recipe": "walls-200",
+   "seed": 1,
+   "train_s": 17.1,
+   "wall": {
+    "reached": 31,
+    "episodes": 100,
+    "median_steps": 25.0
+   },
+   "open": {
+    "reached": 88,
+    "episodes": 100,
+    "median_steps": 14.0
+   },
+   "wall_flag0": {
+    "reached": 37,
+    "episodes": 100,
+    "median_steps": 23.0
+   }
+  },
+  {
+   "recipe": "walls-200",
+   "seed": 2,
+   "train_s": 16.4,
+   "wall": {
+    "reached": 37,
+    "episodes": 100,
+    "median_steps": 26.0
+   },
+   "open": {
+    "reached": 89,
+    "episodes": 100,
+    "median_steps": 15.0
+   },
+   "wall_flag0": {
+    "reached": 34,
+    "episodes": 100,
+    "median_steps": 29.0
+   }
+  },
+  {
+   "recipe": "walls-200",
+   "seed": 3,
+   "train_s": 17.6,
+   "wall": {
+    "reached": 10,
+    "episodes": 100,
+    "median_steps": 27.0
+   },
+   "open": {
+    "reached": 63,
+    "episodes": 100,
+    "median_steps": 21.0
+   },
+   "wall_flag0": {
+    "reached": 10,
+    "episodes": 100,
+    "median_steps": 24.5
+   }
+  },
+  {
+   "recipe": "walls-200",
+   "seed": 4,
+   "train_s": 14.0,
+   "wall": {
+    "reached": 9,
+    "episodes": 100,
+    "median_steps": 31.0
+   },
+   "open": {
+    "reached": 30,
+    "episodes": 100,
+    "median_steps": 12.0
+   },
+   "wall_flag0": {
+    "reached": 12,
+    "episodes": 100,
+    "median_steps": 20.5
+   }
+  },
+  {
+   "recipe": "walls-200",
+   "seed": 5,
+   "train_s": 10.8,
+   "wall": {
+    "reached": 29,
+    "episodes": 100,
+    "median_steps": 31.0
+   },
+   "open": {
+    "reached": 32,
+    "episodes": 100,
+    "median_steps": 15.5
+   },
+   "wall_flag0": {
+    "reached": 4,
+    "episodes": 100,
+    "median_steps": 46.5
+   }
+  }
+ ],
+ "summary": {
+  "open-200": {
+   "wall": {
+    "mean": 23,
+    "sd": 13.509256086106296,
+    "min": 12,
+    "max": 46,
+    "per_seed": [
+     19,
+     46,
+     15,
+     23,
+     12
+    ]
+   },
+   "open": {
+    "mean": 69,
+    "sd": 22.22611077089287,
+    "min": 36,
+    "max": 96,
+    "per_seed": [
+     36,
+     80,
+     70,
+     96,
+     63
+    ]
+   }
+  },
+  "walls-400": {
+   "wall": {
+    "mean": 24.2,
+    "sd": 7.981227975693966,
+    "min": 13,
+    "max": 32,
+    "per_seed": [
+     13,
+     30,
+     27,
+     19,
+     32
+    ]
+   },
+   "open": {
+    "mean": 71.8,
+    "sd": 32.429924452579286,
+    "min": 31,
+    "max": 100,
+    "per_seed": [
+     87,
+     98,
+     43,
+     100,
+     31
+    ]
+   },
+   "wall_flag0": {
+    "mean": 23.6,
+    "sd": 16.772000476985447,
+    "min": 3,
+    "max": 38,
+    "per_seed": [
+     32,
+     37,
+     8,
+     38,
+     3
+    ]
+   }
+  },
+  "walls-200": {
+   "wall": {
+    "mean": 23.2,
+    "sd": 12.853015210447703,
+    "min": 9,
+    "max": 37,
+    "per_seed": [
+     31,
+     37,
+     10,
+     9,
+     29
+    ]
+   },
+   "open": {
+    "mean": 60.4,
+    "sd": 28.79756934187328,
+    "min": 30,
+    "max": 89,
+    "per_seed": [
+     88,
+     89,
+     63,
+     30,
+     32
+    ]
+   },
+   "wall_flag0": {
+    "mean": 19.4,
+    "sd": 15.026643005009468,
+    "min": 4,
+    "max": 37,
+    "per_seed": [
+     37,
+     34,
+     10,
+     12,
+     4
+    ]
+   }
+  }
+ }
+}

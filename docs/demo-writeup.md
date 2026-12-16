@@ -51,25 +51,27 @@ On speed: in that parallel run a CEM step took about 0.39 s and a 256-sample ran
 
 ## A model trained with the wall
 
-The obvious fix for the wall was to train with it. I trained a second model with the same script and settings, with three changes: 400 episodes instead of 200, the wall in every second one, and a seventh input that tells the model whether the wall is in. That took 11 seconds. I picked its training seed before any wall test, as the lowest seed that reached at least 28 of 30 goals in an open-box pilot on seeds no benchmark uses. That rule mattered: seed 0 reached 6 of 30, and the original recipe at seed 1 reached only 5 of 30.
+The obvious fix for the wall was to train with it. I trained a second model with the same script and settings, with three changes: 400 episodes instead of 200, the wall in every second one, and a seventh input that tells the model whether the wall is in. That took 11 seconds.
 
-The new model made things worse. Measured on 2026-12-16 with CEM on both blocks of 50 pairs, one setting at a time:
+Compared one against one, the new model looked worse. In bench.mjs on 2026-12-16 it crossed the wall in 8 of 100 pairs, against 49 for the old model, and reached 90 of 100 open-box goals against 100. That comparison turned out to say more about training seeds than about walls. I trained each recipe on five fresh seeds and ran each model on 100 wall pairs and 100 open-box pairs (a Python harness with the same planner, since bench.mjs would have taken hours):
 
-| Setting | Old model | Model trained with the wall |
+| Recipe | Wall, mean of 100 (per seed) | Open box, mean of 100 (per seed) |
 |---|---|---|
-| Wall, start and goal on opposite sides, 100 pairs | 49/100, medians 30 and 26.5 | 8/100, medians 19 and 23 |
-| Open box, 100 pairs | 100/100, medians 16 and 16.5 | 90/100, medians 13 and 15 |
+| Original, no wall | 23 (19, 46, 15, 23, 12) | 69 (36, 80, 70, 96, 63) |
+| 400 episodes, half with the wall | 24 (13, 30, 27, 19, 32) | 72 (87, 98, 43, 100, 31) |
+| 200 episodes, half with the wall | 23 (31, 37, 10, 9, 29) | 60 (88, 89, 63, 30, 32) |
 
-I also ran the planner with no model at all: the same CEM search and the same form of cost, but scoring each sequence in the real simulator. It crossed the wall in 61 of the same 100 pairs. So even a perfect model would cross only about 6 times in 10 with this planner, because its cost rewards getting closer to the goal by the end of 12 steps, and going around the wall first means moving away. The old model, which does not know about the wall, gets 49. The new one gets 8.
+Training with the wall made no measurable difference to crossing it, and five seeds cannot rule out a small effect either way. The training seed matters far more: the same recipe reaches anywhere from 30 to 100 open-box goals. The committed model, seed 0, crosses 48 times in this harness and reaches 99 open-box goals, better than all five fresh seeds of its recipe on the wall. Every number earlier in this write-up describes that one model, not the recipe behind it.
 
-In a Python pilot the new model reached 17 of 50 wall goals with its wall input forced to 0 and 8 with it on, so its knowledge of the wall is what hurts. Only 84 of its 10,000 walled training steps touched the wall. My untested guess is that it learned that pushing toward the wall does nothing, without learning where the gap is, and the planner stalls in front of it. Its one-step prediction is also weaker than the old model's (0.76 of the do-nothing baseline against 0.17).
+I also ran the planner with no model at all: the same search and the same form of cost, scoring each sequence in the real simulator. It crossed in 61 of the bench.mjs pairs. So even a perfect model would cross only about 6 times in 10 with this planner, because its cost rewards getting closer to the goal by the end of 12 steps, and going around the wall first means moving away.
 
-I kept the model in the demo as a documented negative. Planning around the wall would need two things this run did not have: training data that actually reaches the wall and the gap, and a planner cost that knows the box is split, such as a longer horizon or a learned distance. `web/README.md` has the full table, including the no-model rows.
+Planning around the wall would need data that actually reaches the wall and the gap (only 84 of 10,000 walled training steps touched it), a planner cost that knows the box is split, and a training recipe stable enough that one model stands for its recipe. `web/README.md` has the full tables.
 
 ## Limits
 
 - It is a toy. One dot, a box, a model of about 240 KB that reads the true position and velocity. The repository's image model, which plans from pixels, is not in the demo.
-- Neither model plans around the wall. The default one was trained without it. The one trained with it crosses less often (8 in 100 against 49), and the planner's cost would limit even a perfect model to about 61.
+- Neither model plans around the wall. Training with the wall made no measurable difference across five seeds, and the planner's cost would limit even a perfect model to about 61 crossings in 100.
+- Results depend heavily on the training seed. The committed model is one of the better seeds of its recipe, so its numbers are better than what the recipe usually gives.
 - The latent view is a straight-line projection of a curved space and the dashed path in the box is a straight-line read-out, so both are approximate pictures of what the model thinks.
 - The numbers come from one run of 50 episodes per setting (two blocks of 50 for the wall settings). Gaps of a few episodes between settings, such as 38 against 32 for random shooting and CEM at one noise level, are not a ranking.
 - The page's random numbers differ from Python's, so its episodes are not the ones in the Python tests. The Python gate reports the planner at 95% against 20% for random over 20 seeds; the JavaScript runs agree in direction, not episode by episode.
