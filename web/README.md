@@ -61,16 +61,26 @@ CEM is the planner the Python code uses by default: 3 rounds of 256 sequences, e
 | Random shooting, 768 | none | same pairs, with the wall | 25/50 | 35 | 32.3 |
 | Random actions | none | same pairs, with the wall | 1/50 | 46 | 46 |
 
+The wall rows were measured again on a second block of 50 pairs (seeds 50 to 99), and the first block was rerun after the obstacle fix in `dd77250` (a step can no longer end inside a wall). Each config ran on its own, one after another. The rerun of seeds 0 to 49 gave exactly the numbers above. Raw output is in `bench_walls.json`.
+
+| Planner, with the wall | Seeds 0 to 49: reached, median, mean steps | Seeds 50 to 99: reached, median, mean steps | Both blocks: reached |
+|---|---|---|---|
+| CEM, 3 x 256 | 25/50, 30, 31.0 | 24/50, 26.5, 28.4 | 49/100 |
+| Random shooting, 768 | 25/50, 35, 32.3 | 22/50, 34, 33.7 | 47/100 |
+| Random actions | 1/50, 46, 46 | 1/50, 51, 51 | 2/100 |
+
+The second block has no no-wall reference row; it was not part of this rerun.
+
 How I read it:
 
 - With the clean model both planners reach almost every goal. CEM gets there a little faster, median 16 steps against 18 at the same budget. Random shooting with a third of the budget still reaches all 50, so on this task CEM buys speed and not success.
 - Model error hurts gradually. A one-step error of a quarter of a step costs almost nothing. At 0.69 of a step CEM reaches 32 of 50, and at 1.10 it reaches 28, still twice the rate of random actions.
 - At 0.3 noise random shooting reached 38 and CEM 32. That is one run of 50 episodes, and I would not read a ranking into a gap of 6.
-- The wall halves success for both planners: 25 of 50, against 50 of 50 on the same pairs without it, and the successful episodes take longer. The model's imagination has no wall in it, so the plans aim at the goal as if the box were empty. Random actions crossed once in 50.
+- The wall halves success for both planners: 25 of 50 on the first block, against 50 of 50 on the same pairs without it, and 24 (CEM) and 22 (random shooting) of 50 on the second block. The successful episodes take longer. The model's imagination has no wall in it, so the plans aim at the goal as if the box were empty. Random actions crossed once in 50.
 
 Imagination drift: for each episode's first plan, the benchmark plays the 12 planned actions in the real environment and compares the imagined latents with the encoded real ones, as a fraction of the latent distance from start to goal. With the clean model (CEM, open box) the median gap is 0.08 after 1 step, 0.27 after 4 and 0.75 after 12. The 12-step plan is only roughly right by its end, which is why the planner replans every step. At 0.5 noise the gaps are 0.19, 0.52 and 1.18.
 
-Speed: in that run CEM and 768-sample random shooting each took about 0.39 s per step and 256-sample random shooting 0.12 s. Thirteen configs were running at once on one i9-13900K, so a single run is faster. Run alone, the earlier measurement was about 0.2 s per CEM step.
+Speed: in the first run CEM and 768-sample random shooting each took about 0.39 s per step and 256-sample random shooting 0.12 s, but thirteen configs were running at once on one i9-13900K, so those times are inflated. In the wall reruns, one config at a time, CEM took 0.22 to 0.29 s per step and 768-sample random shooting 0.23 to 0.24 s. All of these are single runs.
 
 ## Limits
 

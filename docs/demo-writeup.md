@@ -20,7 +20,7 @@ Three controls change the experiment:
 
 ## Measured numbers
 
-`web/bench.mjs` runs each setting on the same 50 seeded start and goal pairs, at most 60 steps each, counting a success when the dot gets within 0.12 of the goal. One run, 2026-12-16.
+`web/bench.mjs` runs each setting on the same 50 seeded start and goal pairs, at most 60 steps each, counting a success when the dot gets within 0.12 of the goal. Every number in this section comes from a single run on 2026-12-16, with no repeats, so a difference of a few episodes between two rows can be noise. In that run the 13 settings ran in parallel as worker threads on one i9-13900K. That does not change success or step counts, which depend only on the seeds, but it does slow every setting down.
 
 | Setting | Reached | Median steps |
 |---|---|---|
@@ -36,18 +36,23 @@ Three controls change the experiment:
 | CEM, same pairs with the wall | 25/50 | 30 |
 | Random shooting, same pairs with the wall | 25/50 | 35 |
 | Random actions, same pairs with the wall | 1/50 | 46 |
+| CEM, wall, second block (seeds 50 to 99) | 24/50 | 26.5 |
+| Random shooting, wall, second block | 22/50 | 34 |
+| Random actions, wall, second block | 1/50 | 51 |
 
 Steps are counted over successful episodes only. `web/README.md` has the full table, including mean steps and random shooting under model error.
 
-Three things stand out. CEM and random shooting both solve this task with a clean model; CEM is about two steps faster. Planning degrades slowly with model error: a predictor that is off by a quarter of a step per step loses almost nothing, and one that is off by more than a whole step still reaches the goal 28 times in 50. The wall halves the success rate, because the model's imagination has no wall in it.
+Three things stand out. CEM and random shooting both solve this task with a clean model; CEM is about two steps faster. Planning degrades slowly with model error: a predictor that is off by a quarter of a step per step loses almost nothing, and one that is off by more than a whole step still reaches the goal 28 times in 50. The wall halves the success rate, because the model's imagination has no wall in it. The wall settings were also run on a second block of 50 pairs, one setting at a time; that gave 24 of 50 for CEM and 22 for random shooting, close to the first block. Each block is still a single run.
 
-The benchmark also measures how far the imagined path drifts from what really happens. For the first plan of each episode with the clean model, the gap between imagined and real latents is a median 0.08 of the start-to-goal distance after 1 step, 0.27 after 4 and 0.75 after 12. The model is good for a few steps and rough by the end of a plan, which is why the planner replans after every push.
+The benchmark also measures how far the imagined path drifts from what really happens. For the first plan of each episode with the clean model, the gap between imagined and real latents is a median 0.08 of the start-to-goal distance after 1 step, 0.27 after 4 and 0.75 after 12. The model is good for a few steps and rough by the end of a plan, which is why the planner replans after every push. These drift figures come from the same single run.
+
+On speed: in that parallel run a CEM step took about 0.39 s and a 256-sample random shooting step about 0.12 s. With 13 settings sharing the machine these are slower than a page running alone would be, so treat them as an upper bound. In the wall reruns, with one setting running at a time, a CEM step took 0.22 to 0.29 s. Those are single runs too, and a browser may be slower or faster than Node.
 
 ## Limits
 
 - It is a toy. One dot, a box, a model of about 240 KB that reads the true position and velocity. The repository's image model, which plans from pixels, is not in the demo.
 - The model was trained without walls and cannot plan around one. The wall option shows that failure; fixing it means training with walls in the data, which has not been done.
 - The latent view is a straight-line projection of a curved space and the dashed path in the box is a straight-line read-out, so both are approximate pictures of what the model thinks.
-- The numbers come from one run of 50 episodes per setting. Gaps of a few episodes between settings, such as 38 against 32 for random shooting and CEM at one noise level, are not a ranking.
+- The numbers come from one run of 50 episodes per setting (two blocks of 50 for the wall settings). Gaps of a few episodes between settings, such as 38 against 32 for random shooting and CEM at one noise level, are not a ranking.
 - The page's random numbers differ from Python's, so its episodes are not the ones in the Python tests. The Python gate reports the planner at 95% against 20% for random over 20 seeds; the JavaScript runs agree in direction, not episode by episode.
 - The page is not hosted yet. A manual GitHub Pages workflow is in `.github/workflows/pages.yml` and does nothing until someone runs it.

@@ -1,0 +1,151 @@
+{
+ "date": "2026-12-16",
+ "note": "wall configs only, one config at a time, after the obstacle fix in dd77250",
+ "episodes": 50,
+ "maxSteps": 60,
+ "tolerance": 0.12,
+ "rows": [
+  {
+   "name": "cem-wall",
+   "seeds": [
+    0,
+    49
+   ],
+   "policy": "plan",
+   "planner": {
+    "method": "cem"
+   },
+   "noise": 0,
+   "world": "wall",
+   "episodes": 50,
+   "reached": 25,
+   "medianSteps": 30,
+   "meanSteps": 30.96,
+   "msPerStep": 224.3636035180299,
+   "predictorError": 0,
+   "imaginationGap": {
+    "h1": 0.05429111055279288,
+    "h4": 0.16576210305150268,
+    "h12": 0.5369731647082705
+   }
+  },
+  {
+   "name": "rs768-wall",
+   "seeds": [
+    0,
+    49
+   ],
+   "policy": "plan",
+   "planner": {
+    "method": "random",
+    "nSamples": 768
+   },
+   "noise": 0,
+   "world": "wall",
+   "episodes": 50,
+   "reached": 25,
+   "medianSteps": 35,
+   "meanSteps": 32.32,
+   "msPerStep": 233.72136637781628,
+   "predictorError": 0,
+   "imaginationGap": {
+    "h1": 0.052182356788473314,
+    "h4": 0.15893421742774044,
+    "h12": 0.48767259277464514
+   }
+  },
+  {
+   "name": "random-wall",
+   "seeds": [
+    0,
+    49
+   ],
+   "policy": "random",
+   "planner": null,
+   "noise": 0,
+   "world": "wall",
+   "episodes": 50,
+   "reached": 1,
+   "medianSteps": 46,
+   "meanSteps": 46,
+   "msPerStep": 0.0017888144675150704,
+   "predictorError": 0,
+   "imaginationGap": {
+    "h1": null,
+    "h4": null,
+    "h12": null
+   }
+  },
+  {
+   "name": "cem-wall",
+   "seeds": [
+    50,
+    99
+   ],
+   "policy": "plan",
+   "planner": {
+    "method": "cem"
+   },
+   "noise": 0,
+   "world": "wall",
+   "episodes": 50,
+   "reached": 24,
+   "medianSteps": 26.5,
+   "meanSteps": 28.375,
+   "msPerStep": 291.8785539937528,
+   "predictorError": 0,
+   "imaginationGap": {
+    "h1": 0.05652695333220791,
+    "h4": 0.18043505062751908,
+    "h12": 0.5937683380168126
+   }
+  },
+  {
+   "name": "rs768-wall",
+   "seeds": [
+    50,
+    99
+   ],
+   "policy": "plan",
+   "planner": {
+    "method": "random",
+    "nSamples": 768
+   },
+   "noise": 0,
+   "world": "wall",
+   "episodes": 50,
+   "reached": 22,
+   "medianSteps": 34,
+   "meanSteps": 33.72727272727273,
+   "msPerStep": 241.96723670520228,
+   "predictorError": 0,
+   "imaginationGap": {
+    "h1": 0.05578919403149768,
+    "h4": 0.17038196267023067,
+    "h12": 0.464647914424674
+   }
+  },
+  {
+   "name": "random-wall",
+   "seeds": [
+    50,
+    99
+   ],
+   "policy": "random",
+   "planner": null,
+   "noise": 0,
+   "world": "wall",
+   "episodes": 50,
+   "reached": 1,
+   "medianSteps": 51,
+   "meanSteps": 51,
+   "msPerStep": 0.0015822801738548998,
+   "predictorError": 0,
+   "imaginationGap": {
+    "h1": null,
+    "h4": null,
+    "h12": null
+   }
+  }
+ ]
+}

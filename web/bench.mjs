@@ -10,7 +10,8 @@ import {
   predictorError, resetAcross, rng, REACH_TOL,
 } from "./oneiros.js";
 
-export const EPISODES = Number(process.env.BENCH_EPISODES) || 50; // seeds 0..49
+export const EPISODES = Number(process.env.BENCH_EPISODES) || 50;
+export const SEED0 = Number(process.env.BENCH_SEED0) || 0; // seeds SEED0 .. SEED0 + EPISODES - 1
 export const MAX_STEPS = 60;
 
 // name: [policy, planner settings, predictor noise, world]
@@ -89,12 +90,12 @@ export function runConfig(name, episodes = EPISODES) {
   model.clean = clean;
   const t0 = performance.now();
   const eps = [];
-  for (let seed = 0; seed < episodes; seed++) eps.push(runEpisode(model, seed, conf));
+  for (let seed = SEED0; seed < SEED0 + episodes; seed++) eps.push(runEpisode(model, seed, conf));
   const ms = performance.now() - t0, totalSteps = eps.reduce((s, e) => s + e.steps, 0);
   const ok = eps.filter((e) => e.reached).map((e) => e.steps);
   const gapAt = (h) => (conf[0] === "plan" ? median(eps.map((e) => e.gaps[h - 1])) : null);
   return {
-    name, policy: conf[0], planner: conf[1], noise: conf[2], world: conf[3], episodes,
+    name, seeds: [SEED0, SEED0 + episodes - 1], policy: conf[0], planner: conf[1], noise: conf[2], world: conf[3], episodes,
     reached: ok.length, medianSteps: median(ok), meanSteps: ok.length ? ok.reduce((a, b) => a + b, 0) / ok.length : null,
     msPerStep: ms / totalSteps, predictorError: predictorError(clean, model),
     imaginationGap: { h1: gapAt(1), h4: gapAt(4), h12: gapAt(12) },
