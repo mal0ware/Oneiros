@@ -1,0 +1,268 @@
+{
+ "date": "2026-12-16",
+ "episodes": 50,
+ "maxSteps": 60,
+ "tolerance": 0.12,
+ "rows": [
+  {
+   "name": "cem",
+   "policy": "plan",
+   "planner": {
+    "method": "cem"
+   },
+   "noise": 0,
+   "world": "open",
+   "episodes": 50,
+   "reached": 50,
+   "medianSteps": 16,
+   "meanSteps": 15.16,
+   "msPerStep": 392.81847612137204,
+   "predictorError": 0,
+   "imaginationGap": {
+    "h1": 0.08326124434064493,
+    "h4": 0.2700418808696979,
+    "h12": 0.7480286133864282
+   }
+  },
+  {
+   "name": "rs256",
+   "policy": "plan",
+   "planner": {
+    "method": "random",
+    "nSamples": 256
+   },
+   "noise": 0,
+   "world": "open",
+   "episodes": 50,
+   "reached": 50,
+   "medianSteps": 19,
+   "meanSteps": 19.46,
+   "msPerStep": 122.8197143884892,
+   "predictorError": 0,
+   "imaginationGap": {
+    "h1": 0.0756386805721351,
+    "h4": 0.24812894233269364,
+    "h12": 0.7258551114166186
+   }
+  },
+  {
+   "name": "rs768",
+   "policy": "plan",
+   "planner": {
+    "method": "random",
+    "nSamples": 768
+   },
+   "noise": 0,
+   "world": "open",
+   "episodes": 50,
+   "reached": 49,
+   "medianSteps": 18,
+   "meanSteps": 17.26530612244898,
+   "msPerStep": 388.2979683222958,
+   "predictorError": 0,
+   "imaginationGap": {
+    "h1": 0.07460637814289714,
+    "h4": 0.2386907916256324,
+    "h12": 0.7034878019887207
+   }
+  },
+  {
+   "name": "random",
+   "policy": "random",
+   "planner": null,
+   "noise": 0,
+   "world": "open",
+   "episodes": 50,
+   "reached": 14,
+   "medianSteps": 12,
+   "meanSteps": 14.714285714285714,
+   "msPerStep": 0.0020154268808114974,
+   "predictorError": 0,
+   "imaginationGap": {
+    "h1": null,
+    "h4": null,
+    "h12": null
+   }
+  },
+  {
+   "name": "cem-err0.1",
+   "policy": "plan",
+   "planner": {
+    "method": "cem"
+   },
+   "noise": 0.1,
+   "world": "open",
+   "episodes": 50,
+   "reached": 49,
+   "medianSteps": 15,
+   "meanSteps": 15.918367346938776,
+   "msPerStep": 399.0871726190476,
+   "predictorError": 0.23627744521775307,
+   "imaginationGap": {
+    "h1": 0.08616958010486567,
+    "h4": 0.27120971026495394,
+    "h12": 0.7405722992423303
+   }
+  },
+  {
+   "name": "cem-err0.2",
+   "policy": "plan",
+   "planner": {
+    "method": "cem"
+   },
+   "noise": 0.2,
+   "world": "open",
+   "episodes": 50,
+   "reached": 41,
+   "medianSteps": 15,
+   "meanSteps": 16.29268292682927,
+   "msPerStep": 392.61257003311255,
+   "predictorError": 0.46314740263228754,
+   "imaginationGap": {
+    "h1": 0.10668038368288264,
+    "h4": 0.3071643621839648,
+    "h12": 0.7331900344780047
+   }
+  },
+  {
+   "name": "cem-err0.3",
+   "policy": "plan",
+   "planner": {
+    "method": "cem"
+   },
+   "noise": 0.3,
+   "world": "open",
+   "episodes": 50,
+   "reached": 32,
+   "medianSteps": 17,
+   "meanSteps": 15.25,
+   "msPerStep": 387.6287093112245,
+   "predictorError": 0.6926374022985515,
+   "imaginationGap": {
+    "h1": 0.13049358103596417,
+    "h4": 0.35190744612635017,
+    "h12": 0.8388022270206406
+   }
+  },
+  {
+   "name": "cem-err0.5",
+   "policy": "plan",
+   "planner": {
+    "method": "cem"
+   },
+   "noise": 0.5,
+   "world": "open",
+   "episodes": 50,
+   "reached": 28,
+   "medianSteps": 23.5,
+   "meanSteps": 27,
+   "msPerStep": 392.70597514450867,
+   "predictorError": 1.0982680038019845,
+   "imaginationGap": {
+    "h1": 0.187073742762548,
+    "h4": 0.5194406110029235,
+    "h12": 1.1824671685480435
+   }
+  },
+  {
+   "name": "rs768-err0.3",
+   "policy": "plan",
+   "planner": {
+    "method": "random",
+    "nSamples": 768
+   },
+   "noise": 0.3,
+   "world": "open",
+   "episodes": 50,
+   "reached": 38,
+   "medianSteps": 18.5,
+   "meanSteps": 16.94736842105263,
+   "msPerStep": 387.36945219941356,
+   "predictorError": 0.6926374022985515,
+   "imaginationGap": {
+    "h1": 0.1266057791938036,
+    "h4": 0.390937130299603,
+    "h12": 0.894181869379089
+   }
+  },
+  {
+   "name": "cem-wall",
+   "policy": "plan",
+   "planner": {
+    "method": "cem"
+   },
+   "noise": 0,
+   "world": "wall",
+   "episodes": 50,
+   "reached": 25,
+   "medianSteps": 30,
+   "meanSteps": 30.96,
+   "msPerStep": 391.9113103781882,
+   "predictorError": 0,
+   "imaginationGap": {
+    "h1": 0.05429111055279288,
+    "h4": 0.16576210305150268,
+    "h12": 0.5369731647082705
+   }
+  },
+  {
+   "name": "rs768-wall",
+   "policy": "plan",
+   "planner": {
+    "method": "random",
+    "nSamples": 768
+   },
+   "noise": 0,
+   "world": "wall",
+   "episodes": 50,
+   "reached": 25,
+   "medianSteps": 35,
+   "meanSteps": 32.32,
+   "msPerStep": 389.3205990034662,
+   "predictorError": 0,
+   "imaginationGap": {
+    "h1": 0.052182356788473314,
+    "h4": 0.15893421742774044,
+    "h12": 0.48767259277464514
+   }
+  },
+  {
+   "name": "random-wall",
+   "policy": "random",
+   "planner": null,
+   "noise": 0,
+   "world": "wall",
+   "episodes": 50,
+   "reached": 1,
+   "medianSteps": 46,
+   "meanSteps": 46,
+   "msPerStep": 0.002270897521768248,
+   "predictorError": 0,
+   "imaginationGap": {
+    "h1": null,
+    "h4": null,
+    "h12": null
+   }
+  },
+  {
+   "name": "cem-nowall-across",
+   "policy": "plan",
+   "planner": {
+    "method": "cem"
+   },
+   "noise": 0,
+   "world": "across",
+   "episodes": 50,
+   "reached": 50,
+   "medianSteps": 23.5,
+   "meanSteps": 24.52,
+   "msPerStep": 395.9662265089723,
+   "predictorError": 0,
+   "imaginationGap": {
+    "h1": 0.055760382865791186,
+    "h4": 0.187732436620568,
+    "h12": 0.5081737682235318
+   }
+  }
+ ]
+}
