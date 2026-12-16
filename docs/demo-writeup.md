@@ -1,0 +1,53 @@
+# The Oneiros browser demo
+
+Oneiros is a small world model. It learned how a dot with velocity moves in a walled box, and a planner uses it to push the dot to a goal. The model is a JEPA: an encoder turns the dot's state and the goal into 16 numbers, and a predictor learns how those numbers change when the dot is pushed. Nothing in it draws pictures. The planner tries sequences of 12 pushes inside the model, keeps the one whose imagined end is closest to the goal's 16 numbers, makes its first push, and plans again.
+
+The demo runs all of this in a web page. The trained weights (about 400 KB of JSON) are loaded into a JavaScript copy of the encoder, the predictor, the environment and the planner. There is no server.
+
+## What a visitor sees
+
+Three panels side by side. The left one is the box with the planner's real path and a dashed line for the 12 steps it currently imagines. The middle one is the latent view: the model's 16 numbers flattened to 2 with principal components, showing a grey mesh of the box as the model sees it, the real states, and the imagined plan. The right one is random pushes from the same start toward the same goal, for comparison.
+
+Three controls change the experiment:
+
+- the planner, either the cross-entropy method (CEM, the default in the Python code) or random shooting with the same number of model calls;
+- a model error slider, which adds fixed random noise to the predictor's weights so the visitor can watch the imagined path come apart from the real one and the planner start to miss;
+- a wall in the middle of the box, which the model never saw in training.
+
+## How I know the copy is right
+
+`web/test_oneiros.mjs` checks the JavaScript against outputs saved from the Python code: the encoder and predictor match torch to about 2e-6, the environment matches numpy to 2e-16 with and without the wall, and planner costs match to a relative 9e-7. It also checks the new parts: the detailed planner agrees with the old one, the slider at 0 changes nothing and never touches the encoder, and the latent view's axes line up with the box. `web/test_page.mjs` runs the page's own script in Node with a stand-in DOM and canvas, clicks through every control and runs an episode, and fails if anything is drawn at a NaN coordinate. No browser is opened for either test.
+
+## Measured numbers
+
+`web/bench.mjs` runs each setting on the same 50 seeded start and goal pairs, at most 60 steps each, counting a success when the dot gets within 0.12 of the goal. One run, 2026-12-16.
+
+| Setting | Reached | Median steps |
+|---|---|---|
+| CEM, clean model | 50/50 | 16 |
+| Random shooting, same budget, clean model | 49/50 | 18 |
+| Random shooting, a third of the budget | 50/50 | 19 |
+| Random actions | 14/50 | 12 |
+| CEM, one-step error 0.24 of a step | 49/50 | 15 |
+| CEM, one-step error 0.46 | 41/50 | 15 |
+| CEM, one-step error 0.69 | 32/50 | 17 |
+| CEM, one-step error 1.10 | 28/50 | 23.5 |
+| CEM, start and goal on opposite sides, no wall | 50/50 | 23.5 |
+| CEM, same pairs with the wall | 25/50 | 30 |
+| Random shooting, same pairs with the wall | 25/50 | 35 |
+| Random actions, same pairs with the wall | 1/50 | 46 |
+
+Steps are counted over successful episodes only. `web/README.md` has the full table, including mean steps and random shooting under model error.
+
+Three things stand out. CEM and random shooting both solve this task with a clean model; CEM is about two steps faster. Planning degrades slowly with model error: a predictor that is off by a quarter of a step per step loses almost nothing, and one that is off by more than a whole step still reaches the goal 28 times in 50. The wall halves the success rate, because the model's imagination has no wall in it.
+
+The benchmark also measures how far the imagined path drifts from what really happens. For the first plan of each episode with the clean model, the gap between imagined and real latents is a median 0.08 of the start-to-goal distance after 1 step, 0.27 after 4 and 0.75 after 12. The model is good for a few steps and rough by the end of a plan, which is why the planner replans after every push.
+
+## Limits
+
+- It is a toy. One dot, a box, a model of about 240 KB that reads the true position and velocity. The repository's image model, which plans from pixels, is not in the demo.
+- The model was trained without walls and cannot plan around one. The wall option shows that failure; fixing it means training with walls in the data, which has not been done.
+- The latent view is a straight-line projection of a curved space and the dashed path in the box is a straight-line read-out, so both are approximate pictures of what the model thinks.
+- The numbers come from one run of 50 episodes per setting. Gaps of a few episodes between settings, such as 38 against 32 for random shooting and CEM at one noise level, are not a ranking.
+- The page's random numbers differ from Python's, so its episodes are not the ones in the Python tests. The Python gate reports the planner at 95% against 20% for random over 20 seeds; the JavaScript runs agree in direction, not episode by episode.
+- The page is not hosted yet. A manual GitHub Pages workflow is in `.github/workflows/pages.yml` and does nothing until someone runs it.
