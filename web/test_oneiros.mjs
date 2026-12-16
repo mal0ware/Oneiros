@@ -1,7 +1,10 @@
 // Checks the JavaScript port against fixtures from the Python code.
 // Run from the repo root:  node web/test_oneiros.mjs
 import { readFileSync } from "node:fs";
-import { PointMass, WorldModel, scoreSequences, plan, rng, REACH_TOL } from "./oneiros.js";
+import {
+  PointMass, WorldModel, scoreSequences, plan, planDetailed, rng, REACH_TOL, withObstacles, MIDDLE_WALL,
+  perturbPredictor, predictorError, latentMap, resetAcross,
+} from "./oneiros.js";
 
 const here = (f) => new URL(f, import.meta.url);
 const model = new WorldModel(JSON.parse(readFileSync(here("model.json"))));
@@ -35,6 +38,20 @@ for (const t of fx.env) {
 }
 check("environment matches numpy", e3 < 1e-9, `max abs error ${e3.toExponential(2)}`);
 
+// 3b. environment with the middle wall, 4 trajectories of 60 steps pushed into it
+let e3b = 0, hits = 0;
+for (const t of fx.env_walls) {
+  const env = new PointMass(withObstacles(t.obstacles)), open = new PointMass();
+  env.reset(null, t.state0, t.goal);
+  t.actions.forEach((a, i) => {
+    open.reset(null, env.state, env.goal);
+    const r = env.step(a);
+    if (maxAbs(open.step(a).state, r.state) > 0) hits++; // the wall changed this step
+    e3b = Math.max(e3b, maxAbs([...r.state, r.dist], t.states[i]));
+  });
+}
+check("environment with wall matches numpy", e3b < 1e-9 && hits > 0, `max abs error ${e3b.toExponential(2)}, ${hits} steps that hit the wall`);
+
 // 4. planner cost for the same 16 action sequences
 const s = fx.score;
 const z0 = model.encode(s.cur), zg = model.encode(s.goal_obs);
@@ -42,6 +59,73 @@ const flat = Float32Array.from(s.seqs.flat(2));
 const costs = Array.from(scoreSequences(model, z0, zg, flat, 16, 12));
 const e4 = Math.max(...costs.map((c, i) => Math.abs(c - s.costs[i]) / Math.abs(s.costs[i])));
 check("planner cost matches torch", e4 < 1e-4, `max relative error ${e4.toExponential(2)}`);
+
+// 4b. planDetailed: plan() is its first action; the returned latents and cost agree
+// with scoreSequences; random shooting returns the cheapest of its samples
+{
+  const env = new PointMass(), r1 = rng(11), r2 = rng(11);
+  env.reset(rng(4));
+  const g = env.goalObs();
+  const a = plan(model, env.obs(), g, r1);
+  const p = planDetailed(model, env.obs(), g, r2);
+  const cost = scoreSequences(model, p.z0, p.zGoal, p.seq, 1, 12)[0];
+  const last = p.latents[12];
+  const viaScore = model.predict(p.latents[11], p.seq.subarray(22, 24), 1);
+  check("planDetailed agrees with plan and scoreSequences",
+    a[0] === p.action[0] && a[1] === p.action[1] && p.latents.length === 13 &&
+    Math.abs(cost - p.cost) / p.cost < 1e-6 && maxAbs(Array.from(last), Array.from(viaScore)) === 0,
+    `cost ${p.cost.toFixed(4)}`);
+  const rs = planDetailed(model, env.obs(), g, rng(5), { method: "random", nSamples: 64 });
+  const inBox = Array.from(rs.seq).every((v) => v >= -1 && v <= 1);
+  // re-draw the same 64 sequences and check none is cheaper
+  const rr = rng(5), all = new Float32Array(64 * 12 * 2);
+  for (let j = 0; j < all.length; j++) all[j] = -1 + 2 * rr.uniform();
+  const minCost = Math.min(...scoreSequences(model, rs.z0, rs.zGoal, all, 64, 12));
+  check("random shooting keeps its cheapest sample", inBox && minCost === rs.cost, `cost ${rs.cost.toFixed(4)}`);
+}
+
+// 4c. model error slider: 0 changes nothing, more noise means a worse predictor,
+// the same value always gives the same model, and the encoder is untouched
+{
+  const z = Float32Array.from(fx.predict.z[0]), a = Float32Array.from(fx.predict.a[0]);
+  const same = perturbPredictor(model, 0);
+  const n1 = perturbPredictor(model, 0.3), n2 = perturbPredictor(model, 0.3);
+  const errs = [0.1, 0.3, 0.5].map((e) => predictorError(model, perturbPredictor(model, e)));
+  const ok = maxAbs(Array.from(same.predict(z, a, 1)), Array.from(model.predict(z, a, 1))) === 0 &&
+    maxAbs(Array.from(n1.predict(z, a, 1)), Array.from(n2.predict(z, a, 1))) === 0 &&
+    maxAbs(Array.from(n1.predict(z, a, 1)), Array.from(model.predict(z, a, 1))) > 1e-3 &&
+    maxAbs(Array.from(n1.encode(fx.encode.obs[0])), Array.from(model.encode(fx.encode.obs[0]))) === 0 &&
+    predictorError(model, same) === 0 && errs[0] < errs[1] && errs[1] < errs[2];
+  check("model error slider perturbs only the predictor", ok,
+    `one-step error at 0.1 / 0.3 / 0.5: ${errs.map((e) => e.toFixed(2)).join(" / ")} of a step`);
+}
+
+// 4d. latent view: the 2D map keeps most of the variance, its axes follow the
+// world's, and the linear read-out puts resting points close to where they are
+{
+  const lm = latentMap(model, [0.3, 0.7]);
+  let meanErr = 0;
+  lm.pts.forEach((p, i) => {
+    const z = model.encode([p[0], p[1], 0, 0, 0.3, 0.7]), d = lm.decode(z);
+    meanErr += Math.hypot(d[0] - p[0], d[1] - p[1]) / lm.pts.length;
+  });
+  const corr = (k, ax) => lm.grid.reduce((s, q, i) => s + q[k] * (lm.pts[i][ax] - 0.5), 0);
+  const oriented = [0, 1].every((k) => Math.max(corr(k, 0), corr(k, 1)) > 0);
+  check("latent view projection and read-out", lm.grid.length === 121 && lm.explained > 0.7 && meanErr < 0.05 && oriented,
+    `2 components keep ${(lm.explained * 100).toFixed(0)}% of variance, read-out mean error ${meanErr.toFixed(3)} at rest`);
+}
+
+// 4e. crossing episodes start and end on opposite sides of the wall
+{
+  const env = new PointMass(withObstacles(MIDDLE_WALL));
+  let ok = true;
+  for (let seed = 0; seed < 30; seed++) {
+    resetAcross(env, rng(seed));
+    const [sx, sy] = env.state, [gx, gy] = env.goal;
+    ok &&= ((sx < 0.4 && gx > 0.6) || (sx > 0.6 && gx < 0.4)) && !env.blocked(sx, sy) && !env.blocked(gx, gy);
+  }
+  check("wall episodes put the wall between start and goal", ok);
+}
 
 // 5. behaviour: 20 seeded episodes, learned planner against random actions
 const K = 20, MAX = 60;
