@@ -13,7 +13,7 @@ import os
 import numpy as np
 import torch
 
-from oneiros.env import PointMass
+from oneiros.env import PointMass, PointMassConfig
 from oneiros.planner import LatentMPCPlanner, PlannerConfig
 from oneiros.train import load_model
 
@@ -83,6 +83,7 @@ def main() -> None:
         envs.append({"state0": state0, "goal": goal, "actions": actions.tolist(), "states": states})
     fx["env"] = envs
 
+
     # planner cost fixture: same action sequences scored in both implementations
     e = PointMass(seed=9)
     e.reset(seed=9)
@@ -101,6 +102,24 @@ def main() -> None:
         "seqs": seqs.tolist(),
         "costs": costs.tolist(),
     }
+
+    # environment again, with the browser demo's middle wall (the models never saw it)
+    walls = []
+    wall = ((0.47, 0.0, 0.53, 0.62),)
+    for k in range(4):
+        e = PointMass(config=PointMassConfig(obstacles=wall), seed=k)
+        state0 = [float(rng.uniform(0.1, 0.4)), float(rng.uniform(0.1, 0.9)), 0.0, 0.0]
+        goal = [float(rng.uniform(0.6, 0.9)), float(rng.uniform(0.1, 0.9))]
+        e.reset(state=np.array(state0), goal=np.array(goal))
+        # mostly push toward and along the wall so it gets hit from several sides
+        actions = np.clip(rng.normal([0.8, 0.2 * (k - 1.5)], 0.6, (60, 2)), -1.3, 1.3)
+        states = []
+        for act in actions:
+            s, _, _, info = e.step(act)
+            states.append(s.tolist() + [info["dist"]])
+        walls.append({"obstacles": [list(b) for b in wall], "state0": state0, "goal": goal,
+                      "actions": actions.tolist(), "states": states})
+    fx["env_walls"] = walls
 
     with open(f"{OUT}/fixtures.json", "w") as f:
         json.dump(fx, f, separators=(",", ":"))

@@ -32,6 +32,11 @@ class PointMassConfig:
     blob_radius: float = 0.09  # radius (world units) of the rendered agent blob
     goal_radius: float = 0.07  # radius (world units) of the rendered goal marker
     radius: float = 0.04  # collision radius of the point mass
+    # Axis-aligned obstacles inside the box, each (x0, y0, x1, y1). Empty by
+    # default, which leaves the dynamics exactly as the committed checkpoints
+    # were trained on. The browser demo uses one middle wall; the models have
+    # never seen one (web/README.md shows what that does to planning).
+    obstacles: tuple[tuple[float, float, float, float], ...] = ()
 
     @classmethod
     def swift(cls) -> PointMassConfig:
@@ -83,15 +88,34 @@ class PointMass:
         c = self.config
         margin = c.radius + 0.05
         if state is None:
-            pos = self._rng.uniform(margin, c.box_size - margin, size=2)
+            pos = self._free_point(margin)
             self.state = np.array([pos[0], pos[1], 0.0, 0.0], dtype=np.float64)
         else:
             self.state = np.asarray(state, dtype=np.float64).copy()
         if goal is None:
-            self.goal = self._rng.uniform(margin, c.box_size - margin, size=2)
+            self.goal = self._free_point(margin)
         else:
             self.goal = np.asarray(goal, dtype=np.float64).copy()
         return self.state.copy()
+
+    def _free_point(self, margin: float) -> np.ndarray:
+        """Sample a position away from the walls and outside every obstacle.
+
+        Without obstacles this is one draw, the same as before obstacles existed.
+        """
+        c = self.config
+        while True:
+            pos = self._rng.uniform(margin, c.box_size - margin, size=2)
+            if not self.blocked(pos[0], pos[1], pad=0.05):
+                return pos
+
+    def blocked(self, x: float, y: float, pad: float = 0.0) -> bool:
+        """True if (x, y) is inside an obstacle grown by the radius plus ``pad``."""
+        r = self.config.radius + pad
+        return any(
+            x0 - r < x < x1 + r and y0 - r < y < y1 + r
+            for x0, y0, x1, y1 in self.config.obstacles
+        )
 
     def step(self, action: np.ndarray) -> tuple[np.ndarray, float, bool, dict]:
         """Advance one timestep.
@@ -105,6 +129,7 @@ class PointMass:
         a = np.clip(np.asarray(action, dtype=np.float64), -c.max_accel, c.max_accel)
 
         x, y, vx, vy = self.state
+        px, py = x, y
         # semi-implicit Euler: integrate velocity first, then position.
         vx = vx + a[0] * c.dt
         vy = vy + a[1] * c.dt
@@ -126,6 +151,8 @@ class PointMass:
         lo, hi = c.radius, c.box_size - c.radius
         x, vx = self._bounce(x, vx, lo, hi, c.restitution)
         y, vy = self._bounce(y, vy, lo, hi, c.restitution)
+        for box in c.obstacles:
+            x, y, vx, vy = self._hit_box(px, py, x, y, vx, vy, box)
 
         self.state = np.array([x, y, vx, vy], dtype=np.float64)
 
@@ -133,6 +160,52 @@ class PointMass:
         reward = -dist
         done = dist <= c.radius
         return self.state.copy(), reward, done, {"dist": dist}
+
+    def _hit_box(
+        self,
+        px: float,
+        py: float,
+        x: float,
+        y: float,
+        vx: float,
+        vy: float,
+        box: tuple[float, float, float, float],
+    ) -> tuple[float, float, float, float]:
+        """Collide the step from (px, py) to (x, y) with one obstacle.
+
+        The obstacle is grown by the agent radius and the segment is tested with
+        the slab method, so a fast step cannot pass through a thin wall. On a hit
+        the position is reflected about the face it entered and that velocity
+        component flips with restitution. Mirrored in web/oneiros.js (hitBox).
+        """
+        c = self.config
+        r = c.radius
+        x0, y0, x1, y1 = box[0] - r, box[1] - r, box[2] + r, box[3] + r
+        dx, dy = x - px, y - py
+        t_in, t_out, axis = 0.0, 1.0, -1
+        for p, d, a, b, ax in ((px, dx, x0, x1, 0), (py, dy, y0, y1, 1)):
+            if d == 0:
+                if not a < p < b:
+                    return x, y, vx, vy
+                continue
+            t0, t1 = (a - p) / d, (b - p) / d
+            if t0 > t1:
+                t0, t1 = t1, t0
+            if t0 > t_in:
+                t_in, axis = t0, ax
+            t_out = min(t_out, t1)
+            if not t_in < t_out:
+                return x, y, vx, vy
+        if axis < 0:
+            return x, y, vx, vy
+        if axis == 0:
+            f = x0 if dx > 0 else x1
+            x, vx = 2 * f - x, -vx * c.restitution
+        else:
+            f = y0 if dy > 0 else y1
+            y, vy = 2 * f - y, -vy * c.restitution
+        lo, hi = c.radius, c.box_size - c.radius
+        return float(np.clip(x, lo, hi)), float(np.clip(y, lo, hi)), vx, vy
 
     @staticmethod
     def _bounce(
