@@ -75,5 +75,4 @@ analogy is that the small artifact in this repository shows, end to end, that
 learned latent dynamics plus latent-space planning can work on a toy task, and
 that the anti-collapse discipline keeps the latent from becoming a degenerate
 identity. It is one training seed. Retraining the same recipe gives results
-anywhere from 36 to 99 goals out of 100 (`docs/seed_sweep.json`), so treat the
-numbers as a demonstration, not as evidence the approach is sound in general.
+anywhere from 36 to 99 goals out of 100 (`docs/seed_sweep.json`), so the numbers say little about how the approach does in general.
