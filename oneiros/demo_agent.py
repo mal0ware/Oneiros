@@ -3,7 +3,7 @@
 The agent here is deliberately thin. It does not know the environment dynamics;
 it only calls the planner/world-model interface (the same surface exposed over
 MCP) to decide each action, then applies that action and observes the result.
-This is the agent-calls-world-model-as-a-tool loop in miniature.
+The planner is called directly here; the MCP server exposes the same surface.
 
 Outputs (written to ``assets/``):
 
@@ -178,7 +178,7 @@ def main() -> None:
     os.makedirs(ASSETS, exist_ok=True)
     model = load_model(args.checkpoint)
 
-    print("Driving agent to goal via latent MPC (agent calls world model as a tool)...")
+    print("Driving agent to goal via latent MPC (planner calls the world model)...")
     reached, traj, goal = run_episode(model, args.seed, "mpc")
     print(f"  seed {args.seed}: reached={reached} in {len(traj)-1} steps; "
           f"final pos {traj[-1].round(3)}, goal {goal.round(3)}")

@@ -71,7 +71,9 @@ representation and a learned dynamics model over it**:
   any decision.
 
 This remains a *research direction*, not a deployed component: the value of the
-analogy is that the small, fully-verified artifact in this repository
-demonstrates, end to end, that learned latent dynamics plus latent-space planning
-is sound — and that the anti-collapse discipline is what makes it real rather
-than a degenerate identity.
+analogy is that the small artifact in this repository shows, end to end, that
+learned latent dynamics plus latent-space planning can work on a toy task, and
+that the anti-collapse discipline keeps the latent from becoming a degenerate
+identity. It is one training seed. Retraining the same recipe gives results
+anywhere from 36 to 99 goals out of 100 (`docs/seed_sweep.json`), so treat the
+numbers as a demonstration, not as evidence the approach is sound in general.

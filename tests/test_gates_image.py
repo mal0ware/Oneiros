@@ -26,12 +26,12 @@ Gates (all against the committed ``checkpoint_image.pt``, heldout data):
 
 Honest negative, measured and deliberately NOT gated: a privileged
 linear-dynamics MPC reading the true 4D state still reaches the goal
-about twice as fast as the pixel planner (median ~5 vs ~9.5 steps).
+about twice as fast as the pixel planner (median ~5 vs ~9 steps).
 Pixels have not caught privileged state; the gates only claim what the
 numbers support.
 
 Bars are set with margin below the measured values (e.g. measured
-heldout mse_ratio 0.11 gated at < 0.30) so platform-level float noise
+heldout mse_ratio 0.12 gated at < 0.30) so platform-level float noise
 cannot flip them while genuine regressions still fail.
 """
 
@@ -52,7 +52,8 @@ CKPT = IMAGE_CHECKPOINT_PATH
 def model():
     if not os.path.exists(CKPT):
         # Fallback for a fresh checkout without the committed checkpoint.
-        # Mirrors how the checkpoint was produced; ~3 min on CPU.
+        # Mirrors how the checkpoint was produced; about 33 min on CPU
+        # (stored training time 1982 s).
         train(
             obs_mode="image",
             steps=6000,
@@ -78,7 +79,7 @@ def heldout(model):
 
 
 def test_gate_d_image_predictor_beats_identity(heldout):
-    # measured 0.11 on heldout; same < 0.5 bar as the vector gate, and a
+    # measured 0.12 on heldout; same < 0.5 bar as the vector gate, and a
     # tighter 0.30 to hold the demonstrated margin.
     assert heldout["mse_ratio"] < 0.30, heldout
     assert heldout["pred_mse"] < 0.5 * heldout["identity_mse"], heldout
@@ -109,13 +110,13 @@ def test_gate_f_image_mpc_reaches_goal_faster_than_random(model):
     mpc = steps_to_goal("mpc")
     rnd = steps_to_goal("random")
     mpc_rate = sum(s <= max_steps for s in mpc) / k
-    # measured: 20/20 reached, median 9.5 vs random 27.5.
+    # measured: 20/20 reached, median 9 vs random 27.5.
     assert mpc_rate >= 0.9, (mpc_rate, mpc)
     assert np.median(mpc) * 2 <= np.median(rnd), (np.median(mpc), np.median(rnd))
 
 
 def test_gate_g_multistep_imagination_stays_useful(model):
-    # measured: H=4 ratio 0.45, H=12 ratio 0.86. Imagination must stay
+    # measured: H=4 ratio 0.45, H=12 ratio 0.94. Imagination must stay
     # clearly better than identity at short planning horizons and must
     # not become WORSE than identity even at the full horizon.
     short = B.multistep_rollout_errors(model, n_episodes=40, horizon=4, seed=555)

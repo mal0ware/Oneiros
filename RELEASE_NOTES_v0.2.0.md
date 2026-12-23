@@ -25,14 +25,14 @@ The failure had two diagnosed causes and two principled fixes:
 
 | Gate | Metric | Result |
 |---|---|---|
-| (d) Image predictor beats no-op | heldout MSE ratio vs identity | 0.11 (vector model: 0.17) |
-| (e) Latent not collapsed, incl. temporally | per-dim std / one-step delta MSE | 1.10 / 1.08 (pre-fix delta: 0.012) |
-| (f) Pixel MPC beats random | reach rate + median steps, 20 seeds | 20/20, median 9.5 vs 27.5 |
-| (g) Imagination useful at horizon | compounded rollout MSE ratio | 0.45 at H=4, 0.86 at H=12 |
+| (d) Image predictor beats no-op | heldout MSE ratio vs identity | 0.12 (vector model: 0.17) |
+| (e) Latent not collapsed, incl. temporally | per-dim std / one-step delta MSE | 1.14 / 1.04 (pre-fix delta: 0.012) |
+| (f) Pixel MPC beats random | reach rate + median steps, 20 seeds | 20/20, median 9 vs 27.5 |
+| (g) Imagination useful at horizon | compounded rollout MSE ratio | 0.45 at H=4, 0.94 at H=12 |
 
 Honest negative, measured and deliberately not gated: a privileged
 linear-dynamics MPC reading the true 4D state still reaches the goal about
-2x faster than the pixel planner (median ~5 vs ~9.5 steps). Baselines in
+2x faster than the pixel planner (median ~5 vs ~9 steps). Baselines in
 `oneiros/baselines.py`.
 
 ## MCP surface

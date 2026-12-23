@@ -2,21 +2,35 @@
 
 [![CI](https://github.com/mal0ware/Oneiros/actions/workflows/ci.yml/badge.svg)](https://github.com/mal0ware/Oneiros/actions/workflows/ci.yml)
 
-**A JEPA-style latent world model that an agent calls over MCP to plan.**
+A small world model that learns how a moving dot behaves, then plans with what it learned. It predicts the next state in its own compressed form and never draws pixels. The same planner is also served to agents as MCP tools.
 
-Oneiros is a small, CPU-only research artifact that combines agentic systems
-with world models. It trains a Joint Embedding Predictive Architecture (JEPA)
-world model on a 2D point-mass environment, then exposes that model as a set of
-[Model Context Protocol](https://modelcontextprotocol.io) tools. Agent tools are
-usually hand-written functions that an LLM calls. Here the tool is the learned
-predictive world model: the agent encodes observations into latents, rolls the
-latent dynamics forward, and runs model-predictive control entirely in latent
-space.
+![The planner driving the dot to the goal](assets/planned_trajectory.gif)
 
-**Status:** complete research artifact with verified results. v0.2 adds
-image-based perception, backed by the four pixel gates below; v0.1 had listed it
-as the next step. The V-JEPA 2 scale-up is still future work because it needs a
-GPU and pretrained weights.
+The committed model reaches the goal in 95% of 20 seeded runs. Random actions reach it in 20%. It trains in about 20 seconds on a CPU.
+
+Training seed matters a lot here. I trained five more seeds of the same recipe and ran each on 100 start and goal pairs. The committed model reached 99. The new ones reached 36, 80, 70, 96 and 63, which averages 69. The raw results are in [docs/seed_sweep.json](docs/seed_sweep.json).
+
+A second model works from stacked 32x32 frames on a faster version of the world. It reaches the goal in 20 of 20 runs, with a median of 9 steps against 27.5 for random actions.
+
+The demo and the tests call the planner (`LatentMPCPlanner`) directly in Python. The MCP server exposes the same planner as tools and has its own tests, but no language model is involved in any number here.
+
+## Quick start
+
+Needs Python 3.12. No GPU and no training, because the model is in the repo.
+
+```bash
+git clone https://github.com/mal0ware/Oneiros
+cd Oneiros
+python -m venv .venv
+# Windows: .venv\Scripts\activate    Unix: source .venv/bin/activate
+pip install torch --index-url https://download.pytorch.org/whl/cpu
+pip install -e ".[dev]"
+python -m oneiros.demo_agent --seed 0
+```
+
+This prints the success rates and writes the GIF and two plots to `assets/`.
+
+There is also a browser version of the planner in `web/` (see `web/README.md`), with a wall you can add and a slider that makes the model worse.
 
 ## Why predict in latent space
 
@@ -69,17 +83,21 @@ flowchart LR
     P -->|"first action"| Env
 ```
 
-The agent never sees the environment's dynamics. It calls `plan_to_goal`, which
-encodes the current and goal observations, searches action sequences by rolling
+The planner never sees the environment's dynamics. `plan_to_goal` (the MCP
+tool) and `LatentMPCPlanner` (the Python class the demo and tests call directly)
+encode the current and goal observations, searches action sequences by rolling
 the predictor `g` forward `H` steps in latent space (cross-entropy method),
 scores each candidate by predicted-latent distance to the goal, and returns the
 first action. The planner replans every step (receding-horizon MPC).
 
 ## Verified results
 
-The numbers below come from one run on my machine (CPU only, seed 0). Train
-with `python -m oneiros.train` and reproduce the diagnostics with
-`python -m oneiros.demo_agent`.
+The numbers below come from one run on my machine (CPU only, seed 0). The first
+two rows are the training metrics stored in `oneiros/checkpoint.pt`. Running
+`python -m oneiros.demo_agent` re-measures the model on fresh data and gets
+0.0218 vs 0.1023 for gate (a), with the same picture. It reproduces the 95% vs
+20% for gate (c). The numbers describe the committed model, which is one
+seed. See the seed sweep above.
 
 | Honesty gate | Metric | Result |
 |---|---|---|
@@ -87,7 +105,7 @@ with `python -m oneiros.train` and reproduce the diagnostics with
 | (b) Latent not collapsed | per-dim latent std (mean / min) | 1.04 / 1.00 (threshold 0.1) |
 | (c) MPC beats random | goal-reaching success over 20 seeds | MPC 95% vs random 20% |
 
-Training takes about 21 seconds for 4000 steps. The checkpoint
+Training takes about 20 seconds for 4000 steps. The checkpoint
 (`oneiros/checkpoint.pt`, ~240 KB) is committed so the demo, MCP server, and
 planning tests run without retraining.
 
@@ -129,10 +147,8 @@ gate (g) shows open-loop imagination degrading by horizon 12, which is why the
 planner replans every step. The baselines are in `oneiros/baselines.py`; to
 reproduce, use the image-training command under [Run](#run).
 
-![Latent-MPC plan to goal](assets/planned_trajectory.gif)
-
-The agent drives the point-mass to the goal (green star) using only the
-world-model planning interface.
+In the GIF at the top, the planner drives the dot to the goal (green star)
+using only the world model, not the environment's dynamics.
 
 | Latent prediction error | Planning success |
 |---|---|
@@ -145,8 +161,10 @@ model can be learned without collapse and without reconstruction, and (2)
 planning in that latent space solves a control task far better than chance,
 all behind an agentic tool interface.
 
-It does not show any of this at scale. The environments are toy 2D point-masses
-and the models are tiny (a few hundred KB). The default committed model uses a
+It does not show any of this at scale. The environment is a single dot moving
+in a 2D box, and the models are tiny (a few hundred KB). The 95% above belongs
+to one training seed: the same recipe on five other seeds reaches 36 to 96 out
+of 100 on the open box (`docs/seed_sweep.json`). The default committed model uses a
 vector-state observation on the original environment. The committed image
 model (v0.2, `checkpoint_image.pt`) sees stacked 32x32 frames on the swift
 environment and clears its own four gates above. The scale-up is still future
@@ -171,7 +189,8 @@ pip install -e ".[dev]"
 ## Run
 
 ```bash
-# Train the JEPA world model (writes oneiros/checkpoint.pt). ~21s on CPU.
+# Train the JEPA world model. This overwrites the committed oneiros/checkpoint.pt
+# (about 20 s on CPU), and a new seed may do worse than the committed one.
 python -m oneiros.train --obs-mode vector --steps 4000
 
 # Train the image world model on the swift environment (about 33 min on CPU).
@@ -260,7 +279,12 @@ oneiros/
   checkpoint_walls.pt  # vector model trained with the demo's wall (no measurable gain, web/README.md)
 tests/            # determinism, shapes, and the seven honesty gates
 assets/           # generated GIF and diagnostic figures
+web/              # browser version of the planner (see web/README.md)
+tools/            # export_web.py (model to web/), seed_sweep.py (seed results)
+docs/             # demo-writeup.md and seed_sweep.json
 ```
+
+`SYNERGY.md` and the two `RELEASE_NOTES_*.md` files sit at the top level.
 
 See [SYNERGY.md](SYNERGY.md) for how the same latent-dynamics idea connects to
 regime-aware modeling in time series.
