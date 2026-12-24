@@ -1,10 +1,26 @@
-# Oneiros
+<div align="center">
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="assets/hero-dark.svg">
+  <img src="assets/hero-light.svg" alt="Oneiros, a small JEPA world model that plans in latent space and is exposed to agents as MCP tools. On the right, two real episodes from the committed model on seed 0. The latent planner takes the dot from its start to the goal star in 21 steps. Random actions wander for 60 steps and never reach the goal." width="100%">
+</picture>
 
 [![CI](https://github.com/mal0ware/Oneiros/actions/workflows/ci.yml/badge.svg)](https://github.com/mal0ware/Oneiros/actions/workflows/ci.yml)
+[![License: MIT](https://img.shields.io/badge/license-MIT-3a63d8)](LICENSE)
+[![Python 3.12](https://img.shields.io/badge/python-3.12-3776ab)](pyproject.toml)
+[![CPU only](https://img.shields.io/badge/runs%20on-CPU-0a7e8c)](docs/usage.md)
+[![Scope: toy world](https://img.shields.io/badge/scope-toy%202D%20world-c98a00)](docs/results.md#scope-and-limits)
+
+[Quick start](#quick-start) &nbsp;·&nbsp; [How it works](#how-it-works) &nbsp;·&nbsp; [Results](#results) &nbsp;·&nbsp; [MCP](#mcp-server) &nbsp;·&nbsp; [Limits](#what-it-cant-do) &nbsp;·&nbsp; [Docs](#documentation)
+
+</div>
 
 A small world model that learns how a moving dot behaves, then plans with what it learned. It predicts the next state in its own compressed form and never draws pixels. The same planner is also served to agents as MCP tools.
 
-![The planner driving the dot to the goal](assets/planned_trajectory.gif)
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="assets/meters-dark.svg">
+  <img src="assets/meters-light.svg" alt="95 percent of 20 seeded runs reach the goal with the planner against 20 percent for random actions, in a toy 2D world. The pixel model reaches the goal in 20 of 20 runs. Other training seeds of the same recipe reach 36 to 96 of 100, against 99 for the committed model. Training takes about 20 seconds on a CPU. The MCP server has 7 tools." width="100%">
+</picture>
 
 The committed model reaches the goal in 95% of 20 seeded runs. Random actions reach it in 20%. It trains in about 20 seconds on a CPU.
 
@@ -30,264 +46,101 @@ python -m oneiros.demo_agent --seed 0
 
 This prints the success rates and writes the GIF and two plots to `assets/`.
 
-There is also a browser version of the planner in `web/` (see `web/README.md`), with a wall you can add and a slider that makes the model worse.
+![The planner driving the dot to the goal](assets/planned_trajectory.gif)
 
-## Why predict in latent space
+There is also a browser version of the planner in `web/` (see [`web/README.md`](web/README.md)), with a wall you can add and a slider that makes the model worse.
 
-A JEPA predicts the future in a learned latent space, not in pixels or tokens.
-Given an observation `o_t` and an action `a_t`, it learns an encoder `f` and a
-predictor `g` such that `g(f(o_t), a_t)` matches `f(o_{t+1})`. There is no
-decoder and no pixel-reconstruction loss. A reconstruction loss spends capacity
-on detail that is perceptually salient but irrelevant to control (texture,
-lighting, background), while a latent predictor can discard anything that does
-not help it anticipate the future. The price is a known failure mode: latent
-prediction can collapse to a constant, with every observation mapped to the
-same point so that prediction is trivially perfect. Oneiros prevents collapse
-with an EMA target encoder, stop-gradients, and a VICReg-style variance and
-covariance penalty, then plans with the resulting latent dynamics.
+## How it works
 
-## Architecture
+A JEPA predicts the future in a learned latent space, not in pixels. An encoder `f` turns an observation into a latent `z`. A predictor `g` takes `z` and an action and predicts the next latent. The target is the next observation, encoded by a slowly updated copy of `f`. There is no decoder and no reconstruction loss, so the latent only keeps what helps it predict. A variance and covariance penalty stops it from collapsing to a constant.
 
-```mermaid
-flowchart LR
-    subgraph Env["Point-mass environment (numpy)"]
-        O["obs o_t"]
-        ON["obs o_t+1"]
-    end
+To act, the planner encodes the current observation and the goal, samples action sequences with the cross-entropy method, rolls each one forward 12 steps through `g`, and scores it by how close the imagined end lands to the goal's latent. It takes the first action of the best sequence and plans again on the next step.
 
-    subgraph WM["JEPA world model (torch, CPU)"]
-        F["encoder f"]
-        FT["EMA target f_target<br/>(stop-grad)"]
-        G["predictor g"]
-        O --> F --> Z["latent z_t"]
-        Z --> G
-        A["action a_t"] --> G
-        G --> ZH["z_hat_t+1"]
-        ON --> FT --> ZT["z_t+1 (target)"]
-        ZH -. "MSE + VICReg<br/>variance/covariance" .-> ZT
-    end
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="assets/flow-dark.svg">
+  <img src="assets/flow-light.svg" alt="A diagram, not a measurement. Training lane: the current observation goes through the encoder f to a latent. The predictor g takes that latent and the action and predicts the next latent. The next observation goes through a slowly updated target encoder with stop-gradient to give the target latent. A loss compares the two: mean squared error plus a variance and covariance penalty that prevents collapse. There is no decoder. Planning lane: the current and goal observations are encoded. The cross-entropy method samples action sequences and rolls them forward 12 steps through g, scores each by the imagined latent distance to the goal, and returns the first action of the best one. The planner replans every step. Bottom: the MCP server exposes the encoder, predictor and planner as seven tools." width="100%">
+</picture>
 
-    subgraph MCP["MCP server (agentic interface)"]
-        T1["encode_observation"]
-        T2["predict_rollout"]
-        T3["plan_to_goal"]
-        T4["reset_env / step_env"]
-    end
+[How it works](docs/how-it-works.md) has the reasoning and the details.
 
-    subgraph Agent["Agent loop"]
-        P["latent MPC planner<br/>(CEM over g)"]
-    end
-
-    WM --> MCP
-    MCP <--> Agent
-    P -->|"first action"| Env
-```
-
-The planner never sees the environment's dynamics. `plan_to_goal` (the MCP
-tool) and `LatentMPCPlanner` (the Python class the demo and tests call directly)
-encode the current and goal observations, searches action sequences by rolling
-the predictor `g` forward `H` steps in latent space (cross-entropy method),
-scores each candidate by predicted-latent distance to the goal, and returns the
-first action. The planner replans every step (receding-horizon MPC).
-
-## Verified results
-
-The numbers below come from one run on my machine (CPU only, seed 0). The first
-two rows are the training metrics stored in `oneiros/checkpoint.pt`. Running
-`python -m oneiros.demo_agent` re-measures the model on fresh data and gets
-0.0218 vs 0.1023 for gate (a), with the same picture. It reproduces the 95% vs
-20% for gate (c). The numbers describe the committed model, which is one
-seed. See the seed sweep above.
+## Results
 
 | Honesty gate | Metric | Result |
 |---|---|---|
-| (a) Predictor beats no-op baseline | next-latent MSE vs identity baseline | 0.0185 vs 0.1076 (ratio 0.17, ~5.8x better) |
-| (b) Latent not collapsed | per-dim latent std (mean / min) | 1.04 / 1.00 (threshold 0.1) |
-| (c) MPC beats random | goal-reaching success over 20 seeds | MPC 95% vs random 20% |
+| Predictor beats the no-change baseline | next-latent error, learned against identity | ratio 0.17 (vector model), 0.12 (image model) |
+| Latent not collapsed | per-dimension latent std | 1.04 mean, 1.00 min, against a threshold of 0.1 |
+| Planner beats random | goal reached, 20 seeded runs | 95% against 20% |
+| Pixel planner beats random | goal reached, 20 seeded runs | 20 of 20, median 9 steps against 27.5 |
 
-Training takes about 20 seconds for 4000 steps. The checkpoint
-(`oneiros/checkpoint.pt`, ~240 KB) is committed so the demo, MCP server, and
-planning tests run without retraining.
+Those are the committed models, and each one is a single training seed. The same recipe trained fresh does much worse on average:
 
-### Pixel gates (v0.2): image-based perception
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="assets/seeds-dark.svg">
+  <img src="assets/seeds-light.svg" alt="Strip chart of goals reached out of 100 open-box start and goal pairs. The committed checkpoint reaches 99. Five fresh seeds of its own recipe reach 36, 63, 70, 80 and 96, mean 69. A recipe with 400 episodes, half with a wall, reaches 31, 43, 87, 98 and 100, mean 72. A recipe with 200 episodes, half with a wall, reaches 30, 32, 63, 88 and 89, mean 60. Source: docs/seed_sweep.json." width="100%">
+</picture>
 
-In v0.1 the image encoder could not beat the identity baseline. The diagnosis
-had two parts, and v0.2 fixes each one:
+[Results](docs/results.md) has the gate tables, how the planner holds up as the model gets noisier, and the wall.
 
-1. Consecutive frames were nearly identical. The blob moves about a pixel per
-   step, so "predict no change" was already an excellent predictor. Fix: the
-   swift environment preset (`PointMassConfig.swift()`), with a larger `dt` and
-   acceleration so the agent moves several pixels per frame, plus
-   speed-proportional drag so the dynamics are non-linear.
-2. A single frame hides velocity. The dynamics are second-order, so no
-   single-frame predictor can recover the next state, and the convolutional
-   encoder exploited this by temporal smoothing: it mapped consecutive frames
-   to nearly identical latents. The dataset-wide variance penalty does not
-   forbid that, and more training made it worse (MSE ratio from 0.89 to 0.94).
-   Fixes: two-frame stacking, which makes velocity observable from pixels (the
-   same reason pixel world models from DQN to V-JEPA take clips instead of
-   single frames), and a delta-variance penalty, a VICReg-style hinge on the
-   std of `z_{t+1} - z_t` that rules out the temporal collapse.
+## What it can't do
 
-Results for the committed `checkpoint_image.pt` (~735 KB) on heldout data,
-enforced as tests in `tests/test_gates_image.py`:
+- It is a toy. The world is a single dot in a 2D box, and the models are a few hundred kilobytes. Nothing here shows the method at scale.
+- The 95% belongs to one training seed. The same recipe on five other seeds reaches 36 to 96 of 100 on the open box.
+- It does not plan around a wall. The model never saw one, and a model trained with the wall did no better across five seeds.
+- Planning from pixels has not caught up with planning from the true state. A linear-dynamics planner that reads the state reaches the goal in about 5 steps, against about 9 from pixels.
+- Imagination drifts. By 12 steps the imagined path is barely better than standing still, which is why the planner replans every step.
+- No language model is involved in any number here.
 
-| Pixel gate | Metric | Result |
-|---|---|---|
-| (d) Image predictor beats no-op | heldout next-latent MSE ratio vs identity | 0.12 (vector model: 0.17) |
-| (e) Latent not collapsed, incl. temporally | per-dim std / one-step delta MSE | 1.14 / 1.04 (pre-fix delta was 0.012) |
-| (f) Pixel MPC beats random | goal-reach rate + median steps over 20 seeds | 20/20, median 9 steps vs 27.5 random |
-| (g) Imagination useful at horizon | compounded H-step rollout MSE ratio | 0.45 at H=4, 0.94 at H=12 |
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="assets/limits-dark.svg">
+  <img src="assets/limits-light.svg" alt="Two panels from web/bench_results.json, 50 fixed start and goal pairs each. Left: goals reached as the model gets noisier. With no error the planner reaches 50 of 50, with one-step error of 0.24 of a step 49, 0.46 41, 0.69 32 and 1.10 28, against 14 for random actions. Right: with a wall in the middle that the model never saw, the planner reaches 25 of 50 against 50 of 50 in an open box on the same pairs, and random actions reach 1." width="100%">
+</picture>
 
-One negative result is measured but deliberately left out of the gates: a
-privileged linear-dynamics MPC that reads the true 4D state still reaches the
-goal about twice as fast as the pixel planner (median ~5 vs ~9 steps).
-Planning from pixels has not caught up with planning from privileged state, and
-gate (g) shows open-loop imagination degrading by horizon 12, which is why the
-planner replans every step. The baselines are in `oneiros/baselines.py`; to
-reproduce, use the image-training command under [Run](#run).
-
-In the GIF at the top, the planner drives the dot to the goal (green star)
-using only the world model, not the environment's dynamics.
-
-| Latent prediction error | Planning success |
-|---|---|
-| ![latent prediction](assets/latent_prediction.png) | ![planning vs random](assets/planning_vs_random.png) |
-
-## Scope and limits
-
-Oneiros is an end-to-end demonstration that (1) a non-trivial latent dynamics
-model can be learned without collapse and without reconstruction, and (2)
-planning in that latent space solves a control task far better than chance,
-all behind an agentic tool interface.
-
-It does not show any of this at scale. The environment is a single dot moving
-in a 2D box, and the models are tiny (a few hundred KB). The 95% above belongs
-to one training seed: the same recipe on five other seeds reaches 36 to 96 out
-of 100 on the open box (`docs/seed_sweep.json`). The default committed model uses a
-vector-state observation on the original environment. The committed image
-model (v0.2, `checkpoint_image.pt`) sees stacked 32x32 frames on the swift
-environment and clears its own four gates above. The scale-up is still future
-work: a frozen pretrained perception encoder such as
-[V-JEPA 2](https://ai.meta.com/vjepa/) with a learned latent dynamics head on
-top, which is the recipe this toy mirrors. That step needs a GPU and pretrained
-weights, and this artifact is CPU-only on purpose.
-
-## Install
-
-Requires Python 3.12. A project-local virtual environment is recommended.
-
-```bash
-python -m venv .venv
-# Windows: .venv\Scripts\activate    |    Unix: source .venv/bin/activate
-pip install torch --index-url https://download.pytorch.org/whl/cpu
-pip install -e ".[dev]"
-```
-
-`torch` is installed from the CPU wheel index, so no GPU is needed or used.
-
-## Run
-
-```bash
-# Train the JEPA world model. This overwrites the committed oneiros/checkpoint.pt
-# (about 20 s on CPU), and a new seed may do worse than the committed one.
-python -m oneiros.train --obs-mode vector --steps 4000
-
-# Train the image world model on the swift environment (about 33 min on CPU).
-# This is the exact recipe of the committed checkpoint: two-frame stacking,
-# the delta-variance penalty, and an explicit --checkpoint so the vector
-# model's default path is not clobbered.
-python -m oneiros.train --obs-mode image --env swift --steps 6000 \
-    --frame-stack 2 --delta-var-weight 25 --checkpoint oneiros/checkpoint_image.pt
-
-# Run the scripted agent: drive to the goal via latent MPC, write the GIF +
-# diagnostic plots to assets/.
-python -m oneiros.demo_agent --seed 0 --k 20
-
-# Tests, including the seven honesty gates (uses the committed checkpoints).
-pytest -q
-
-# Lint.
-ruff check oneiros tests
-```
+The scale-up is future work: a frozen pretrained perception encoder such as [V-JEPA 2](https://ai.meta.com/vjepa/) with a learned latent dynamics head on top, which is the recipe this toy mirrors. That step needs a GPU and pretrained weights, and this artifact is CPU-only on purpose.
 
 ## MCP server
 
-The world model is exposed over MCP as a stdio server:
+The world model is served over MCP as a stdio server.
 
 ```bash
-# vector model (default)
-python -m oneiros.mcp_server
-
-# the committed image model: stacked-frame observations, swift environment
-python -m oneiros.mcp_server --obs-mode image
-
-# any other checkpoint
-python -m oneiros.mcp_server --checkpoint /path/to/checkpoint.pt
+python -m oneiros.mcp_server                       # the vector model
+python -m oneiros.mcp_server --obs-mode image      # the committed image model
 ```
-
-`--obs-mode` selects which committed world model the server exposes. The
-environment tools serve observations in the loaded model's format (6D vectors,
-or the stacked rendered frames the image model trains on), and `reset_env`
-returns a ready-made `goal_observation` for the planning tools. The served
-environment always uses the configuration the checkpoint was trained on (the
-swift preset for the image model).
-
-Tools:
 
 | Tool | Purpose |
 |---|---|
-| `encode_observation` | observation -> latent `z` (the trained JEPA encoder) |
-| `predict_rollout` | roll latent dynamics `g` forward over an action sequence |
-| `plan_to_goal` | latent-space MPC; returns the next action toward a goal |
-| `plan_trajectory` | full best action sequence + the imagined latent path |
-| `model_info` | loaded model's obs mode, dims, and honesty-gate metrics |
-| `reset_env` / `step_env` | drive the point-mass environment; a `session` id keeps concurrent agent sessions independent |
+| `encode_observation` | observation to latent `z` (the trained JEPA encoder) |
+| `predict_rollout` | roll the latent dynamics `g` forward over an action sequence |
+| `plan_to_goal` | latent-space MPC, returns the next action toward a goal |
+| `plan_trajectory` | the full best action sequence and the imagined latent path |
+| `model_info` | the loaded model's observation mode, sizes and gate metrics |
+| `reset_env`, `step_env` | drive the point-mass environment, with a `session` id per agent |
 
-To register the server with Claude Desktop, add this to
-`claude_desktop_config.json` (use absolute paths for your checkout):
-
-```json
-{
-  "mcpServers": {
-    "oneiros": {
-      "command": "C:/path/to/Oneiros/.venv/Scripts/python.exe",
-      "args": ["-m", "oneiros.mcp_server"],
-      "cwd": "C:/path/to/Oneiros"
-    }
-  }
-}
-```
-
-On Unix the `command` is `.venv/bin/python`. Append `"--obs-mode", "image"`
-to `args` to serve the committed image world model instead of the vector one.
+[MCP server](docs/mcp.md) has the Claude Desktop config and the checkpoint options.
 
 ## Repository layout
 
 ```
-oneiros/
-  env.py          # deterministic 2D point-mass environment (numpy)
-  model.py        # JEPA encoder + predictor + VICReg regularizers
-  data.py         # random-policy rollout replay buffer
-  train.py        # JEPA training loop, evaluation, checkpoint I/O
-  planner.py      # latent-space MPC (CEM / random shooting)
-  baselines.py    # pixel episode runners + privileged linear-MPC baseline
-  mcp_server.py   # MCP tools exposing the world model
-  demo_agent.py   # scripted agent + diagnostics (GIF, plots)
-  checkpoint.pt        # committed vector model (~240 KB)
-  checkpoint_image.pt  # committed image model, swift env (~735 KB)
-  checkpoint_walls.pt  # vector model trained with the demo's wall (no measurable gain, web/README.md)
-tests/            # determinism, shapes, and the seven honesty gates
-assets/           # generated GIF and diagnostic figures
-web/              # browser version of the planner (see web/README.md)
-tools/            # export_web.py (model to web/), seed_sweep.py (seed results)
-docs/             # demo-writeup.md and seed_sweep.json
+oneiros/       the package: environment, JEPA model, planner, training, MCP server, demo agent
+  checkpoint.pt, checkpoint_image.pt, checkpoint_walls.pt   committed models
+tests/         determinism, shapes, and the honesty gates
+assets/        the figures, the GIF and the diagnostic plots
+web/           browser version of the planner, with its tests and benchmarks
+tools/         figure scripts, export_web.py, seed_sweep.py, export_trajectories.py
+docs/          the documentation pages, seed_sweep.json and trajectories.json
 ```
 
-`SYNERGY.md` and the two `RELEASE_NOTES_*.md` files sit at the top level.
+## Documentation
 
-See [SYNERGY.md](SYNERGY.md) for how the same latent-dynamics idea connects to
-regime-aware modeling in time series.
+| Page | What is in it |
+|---|---|
+| [How it works](docs/how-it-works.md) | Latent prediction, collapse, training and the planner |
+| [Results](docs/results.md) | Honesty gates, pixel gates, seed spread, robustness and limits |
+| [MCP server](docs/mcp.md) | The tools, how to start the server and how to register it |
+| [Install and run](docs/usage.md) | Install, training, the demo agent, tests and lint |
+| [Browser demo](web/README.md) | The JavaScript port, its checks and its benchmarks |
+| [Regime models](docs/synergy.md) | How the same idea connects to regime-aware time series |
+
+The [documentation index](docs/README.md) lists the rest, including the release notes.
 
 ## License
 
