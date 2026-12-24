@@ -50,6 +50,12 @@ This prints the success rates and writes the GIF and two plots to `assets/`.
 
 There is also a browser version of the planner in `web/` (see [`web/README.md`](web/README.md)), with a wall you can add and a slider that makes the model worse.
 
+<p align="center">
+  <img src="assets/web-demo.png" width="860" alt="The browser demo after one episode. Left, the learned planner's path to the goal, reached in 29 steps. Middle, the same plan in the model's latent space, two of its 16 numbers. Right, random actions on the same start and goal, not reached in 60 steps." />
+</p>
+
+A screenshot of the page in a headless browser. It runs the model in JavaScript, with no server.
+
 ## How it works
 
 A JEPA predicts the future in a learned latent space, not in pixels. An encoder `f` turns an observation into a latent `z`. A predictor `g` takes `z` and an action and predicts the next latent. The target is the next observation, encoded by a slowly updated copy of `f`. There is no decoder and no reconstruction loss, so the latent only keeps what helps it predict. A variance and covariance penalty stops it from collapsing to a constant.
